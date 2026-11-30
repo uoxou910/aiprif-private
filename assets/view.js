@@ -164,7 +164,7 @@ async function startPinScreen(){
   if(waiting||unlocked||entered.length!==4)return;
   waiting=true;
   status.classList.add('is-waiting');
-  message('認証しています…');
+  message('認証中');
   try{
    const result=await api('pinLogin',{pin:entered});
    if(!result.token)throw Error('認証情報を取得できませんでした');
