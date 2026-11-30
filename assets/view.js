@@ -133,7 +133,6 @@ async function startPinScreen(){
  screen.innerHTML=
   '<div class="site-b-pin-panel">'+
    '<div class="site-b-pin-lock-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="11" rx="2"/><path d="M8.5 10.5v-4a3.5 3.5 0 0 1 7 0v4"/></svg></div>'+
-   '<h1 class="site-b-pin-title">フレカ置き場2</h1>'+
    '<p class="site-b-pin-caption">PINコードを入力</p>'+
    '<div class="site-b-pin-dots" role="img" aria-label="4桁中0桁入力済み">'+
     [0,1,2,3].map(()=>'<span class="site-b-pin-dot"></span>').join('')+
@@ -143,7 +142,6 @@ async function startPinScreen(){
     keys.map(n=>'<button type="button" class="site-b-pin-key'+(n===0?' site-b-pin-zero':'')+'" data-pin-digit="'+n+'" aria-label="'+n+'">'+n+'</button>').join('')+
     '<button type="button" class="site-b-pin-backspace" id="site-b-pin-backspace" aria-label="1文字削除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H21v16H9L2 12z"/><path d="m12 9 6 6m0-6-6 6"/></svg></button>'+
    '</div>'+
-   '<p class="site-b-pin-hint">PCでは数字キーでも入力できます</p>'+
   '</div>';
  document.body.appendChild(screen);
  let entered='',waiting=false,unlocked=false;
