@@ -1354,7 +1354,7 @@ body.site-b-pin-locked #app {visibility:hidden;pointer-events:none;}
  border-radius:50%;width:72px;height:72px;
  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
 }
-.site-b-pin-backspace svg{width:24px;height:24px}
+.site-b-pin-backspace svg{display:block;width:20px;height:20px;flex:none;overflow:visible}
 .site-b-pin-backspace:hover {background:#fdf0f5}
 .site-b-pin-backspace:active {background:#f9e0ea}
 .site-b-pin-hint {margin:22px 0 0;color:#a88b9b;font-size:11px}
