@@ -163,6 +163,7 @@ async function startPinScreen(){
  async function submitPin(){
   if(waiting||unlocked||entered.length!==4)return;
   waiting=true;
+  status.classList.add('is-waiting');
   message('認証しています…');
   try{
    const result=await api('pinLogin',{pin:entered});
@@ -175,7 +176,7 @@ async function startPinScreen(){
    entered='';
    redraw();
    message(String(error.message||'認証に失敗しました'),true);
-  }finally{waiting=false;}
+  }finally{waiting=false;status.classList.remove('is-waiting');}
  }
  function digit(n){
   if(waiting||unlocked||entered.length>=4)return;
