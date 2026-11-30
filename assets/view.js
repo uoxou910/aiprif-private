@@ -168,9 +168,12 @@ async function startPinScreen(){
   try{
    const result=await api('pinLogin',{pin:entered});
    if(!result.token)throw Error('認証情報を取得できませんでした');
+   message('読み込み中');
    // Do not unlock if the returned token cannot fetch the protected list.
    await loadPublicCards(result.token);
    sessionStorage.setItem(pinSessionKey,result.token);
+   // Keep the ring visible through the first gallery rendering frame.
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    unlock();
   }catch(error){
    entered='';
@@ -206,7 +209,8 @@ async function startPinScreen(){
  // Only a successfully verified admin session can skip the public PIN screen.
  if(sessionStorage.getItem('freca_admin_password')){
   waiting=true;
-  message('管理画面のログイン状態を確認しています…');
+  status.classList.add('is-waiting');
+  message('認証中');
   try{
    await loadPublicCards();
    unlock();
@@ -216,19 +220,20 @@ async function startPinScreen(){
    // Fall through to the ordinary public PIN screen.
    console.warn('管理者認証の再確認に失敗しました',error);
    message('PINコードを入力してください');
-  }finally{waiting=false;}
+  }finally{waiting=false;status.classList.remove('is-waiting');}
  }
  const saved=sessionStorage.getItem(pinSessionKey);
  if(saved){
   waiting=true;
-  message('認証状態を確認しています…');
+  status.classList.add('is-waiting');
+  message('認証中');
   try{
    await loadPublicCards(saved);
    unlock();
   }catch(error){
    sessionStorage.removeItem(pinSessionKey);
    message('PINコードを入力してください');
-  }finally{waiting=false;}
+  }finally{waiting=false;status.classList.remove('is-waiting');}
  }
 }
 if(pinEnabled){
