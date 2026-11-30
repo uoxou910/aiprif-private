@@ -1790,3 +1790,16 @@ body[data-page="view"] .site-b-public-filter-check input[type="checkbox"]:focus-
  body[data-page="view"] .site-b-public-filter-check input[type="checkbox"],
  body[data-page="view"] .site-b-public-filter-check input[type="checkbox"]::before {transition:none;}
 }
+
+/* Compact indeterminate progress ring during PIN authentication. */
+.site-b-pin-message.is-waiting {gap:7px;}
+.site-b-pin-message.is-waiting::before {
+ content:"";display:block;box-sizing:border-box;
+ width:14px;height:14px;flex:0 0 14px;border-radius:50%;
+ border:2px solid #f4dce7;border-top-color:#df79a4;
+ animation:site-b-pin-spin .75s linear infinite;
+}
+@keyframes site-b-pin-spin {to{transform:rotate(360deg);}}
+@media(prefers-reduced-motion:reduce){
+ .site-b-pin-message.is-waiting::before {animation:none;}
+}
