@@ -140,7 +140,7 @@ async function startPinScreen(){
    '<p class="site-b-pin-message" role="status" aria-live="polite"></p>'+
    '<div class="site-b-pin-keypad" aria-label="PIN入力キー">'+
     keys.map(n=>'<button type="button" class="site-b-pin-key'+(n===0?' site-b-pin-zero':'')+'" data-pin-digit="'+n+'" aria-label="'+n+'">'+n+'</button>').join('')+
-    '<button type="button" class="site-b-pin-backspace" id="site-b-pin-backspace" aria-label="1文字削除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H21v16H9L2 12z"/><path d="m12 9 6 6m0-6-6 6"/></svg></button>'+
+    '<button type="button" class="site-b-pin-backspace" id="site-b-pin-backspace" aria-label="1文字削除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H20a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-7-7z"/><path d="m12 9.5 5 5m0-5-5 5"/></svg></button>'+
    '</div>'+
   '</div>';
  document.body.appendChild(screen);
