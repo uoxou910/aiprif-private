@@ -1797,9 +1797,11 @@ body[data-page="view"] .site-b-public-filter-check input[type="checkbox"]:focus-
  content:"";display:block;box-sizing:border-box;
  width:1em;height:1em;flex:0 0 1em;border-radius:50%;
  border:2px solid #f4dce7;border-top-color:#df79a4;
- animation:site-b-pin-spin .75s linear infinite;
+ animation:site-b-pin-spin 1s linear infinite;
+ animation-duration:1s!important;
+ animation-iteration-count:infinite!important;
+ animation-play-state:running!important;
+ transform-origin:center;
+ will-change:transform;
 }
-@keyframes site-b-pin-spin {to{transform:rotate(360deg);}}
-@media(prefers-reduced-motion:reduce){
- .site-b-pin-message.is-waiting::before {animation:none;}
-}
+@keyframes site-b-pin-spin {from{transform:rotate(0deg);}to{transform:rotate(360deg);}}
