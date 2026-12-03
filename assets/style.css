@@ -1847,3 +1847,8 @@ body[data-page="view"] .site-b-public-filter-check input[type="checkbox"]:focus-
  }
  body[data-page="edit"] #upload-shade.mobile-upload-page .mobile-upload-heading > .site-a-card-heading-right:empty {display:none;}
 }
+
+@media(max-width:699px){
+ body[data-page="edit"] #upload-shade.mobile-upload-page .dialog-heading.mobile-upload-heading {grid-template-columns:60px minmax(0,1fr);}
+ body[data-page="edit"] #upload-shade.mobile-upload-page .mobile-upload-heading > .dialog-x {width:60px;height:36px;font-size:14px;font-weight:500;border-radius:12px;background:var(--surface-soft);white-space:nowrap;}
+}
