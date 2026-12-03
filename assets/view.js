@@ -54,7 +54,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleMenu(false);})
 // At six columns each append is four full rows (24 cards); otherwise 20.
 const grid=$('#grid'),loadTrigger=$('#infinite-loader');
 let filteredCards=[],renderedCount=0;
-const batchSize=()=>wideGrid.matches?24:20;
+const batchSize=()=>wideGrid.matches?24:12;
 function cardMarkup(x,i,offset){
  return `<article class="freca-card" data-id="${esc(x.id)}" style="--stagger:${Math.min(i,9)*32}ms"><div class="card-picture" data-id="${esc(x.id)}">${(offset+i)<2&&x.image_url?`<img src="${esc(siteBListThumb(x.image_url))}" alt="${esc(x.code)}" loading="eager" fetchpriority="high" decoding="async">`:cardImage(siteBListThumb(x.image_url),x.code)}</div><div class="card-detail"><div class="card-chara"><span class="site-b-character-name">${esc(x.chara)}</span>${x.darkened===true?'<span class="site-b-dark-label">(ダーク化)</span>':''}</div><div class="card-code">${esc(x.code)}</div></div></article>`;
 }
@@ -75,7 +75,8 @@ function appendNextBatch(){
  if(!loadTrigger.hidden)requestAnimationFrame(maybeLoadNext);
 }
 function render(){
- filteredCards=cards.filter(x=>(!darkOnly||x.darkened===true)&&(!mikukoOnly||x.mikuko===true)&&(!query||norm(x.code+' '+x.chara).includes(norm(query))));
+ const normalizedQuery=norm(query);
+ filteredCards=cards.filter(x=>(!darkOnly||x.darkened===true)&&(!mikukoOnly||x.mikuko===true)&&(!query||norm(x.code+' '+x.chara).includes(normalizedQuery)));
  renderedCount=0;
  grid.innerHTML=filteredCards.length?'':'<div class="placeholder-panel">カードがありません</div>';
  loadTrigger.hidden=!filteredCards.length;
@@ -102,7 +103,15 @@ grid.addEventListener('click',event=>{
  $('#full-image').src=card.image_url;
  $('#overlay').classList.remove('hidden');
 });
-$('#query').addEventListener('input',e=>{query=e.target.value;render();});
+let searchTimer;
+$('#query').addEventListener('input',e=>{
+ query=e.target.value;
+ clearTimeout(searchTimer);
+ if(!e.isComposing)searchTimer=setTimeout(render,100);
+});
+$('#query').addEventListener('compositionend',e=>{
+ query=e.target.value;clearTimeout(searchTimer);searchTimer=setTimeout(render,100);
+});
 $('#public-dark-only').addEventListener('change',e=>{darkOnly=e.target.checked;render();});
 $('#public-mikuko-only').addEventListener('change',e=>{mikukoOnly=e.target.checked;render();});
 $('#close').onclick=()=>$('#overlay').classList.add('hidden');$('#overlay').onclick=e=>{if(e.target.id==='overlay')$('#overlay').classList.add('hidden');};document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#overlay').classList.add('hidden')});
