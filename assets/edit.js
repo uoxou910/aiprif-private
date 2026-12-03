@@ -142,8 +142,28 @@ function renderLogin(error=''){
  <button id="password-peek" type="button" class="password-peek" aria-pressed="false" aria-label="押している間パスワードを表示" title="押している間パスワードを表示"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
  </span></label><button type="submit" class="btn primary" id="login">ログイン</button></form>
  <p class="note" style="margin-top:22px"><a href="index.html">戻る</a></p></div></main>`;
- $('#login-form').onsubmit=e=>{e.preventDefault();login();};
- const input=$('#password'),peek=$('#password-peek');
+ const form=$('#login-form'),input=$('#password'),peek=$('#password-peek');
+ let autoTimer, lastAttempt='', observedValue=input.value;
+ const cancelAuto=()=>clearTimeout(autoTimer);
+ const scheduleAuto=()=>{
+  cancelAuto();
+  if(!input.value||input.value===lastAttempt||input.disabled)return;
+  autoTimer=setTimeout(()=>{
+   if(!input.isConnected||input.disabled||!input.value||input.value===lastAttempt)return;
+   lastAttempt=input.value;
+   login(true);
+  },800);
+ };
+ form.onsubmit=e=>{e.preventDefault();cancelAuto();lastAttempt=input.value;login();};
+ input.addEventListener('input',e=>{observedValue=input.value;if(!e.isComposing)scheduleAuto();});
+ input.addEventListener('change',()=>{observedValue=input.value;scheduleAuto();});
+ input.addEventListener('compositionend',scheduleAuto);
+ // Some password managers fill without firing input/change.
+ const watcher=setInterval(()=>{
+  if(!input.isConnected){clearInterval(watcher);cancelAuto();return;}
+  if(input.value!==observedValue){observedValue=input.value;scheduleAuto();}
+ },250);
+ if(input.value)scheduleAuto();
  const reveal=show=>{input.type=show?'text':'password';peek.setAttribute('aria-pressed',String(show));};
  peek.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();reveal(true);});
  for(const ev of ['pointerup','pointercancel','pointerleave','blur'])peek.addEventListener(ev,()=>reveal(false));
@@ -159,7 +179,7 @@ function setLoginBusy(busy){
   if(input)input.disabled=busy;
   if(peek)peek.disabled=busy;
 }
-async function login(){
+async function login(automatic=false){
   const input=$('#password'),button=$('#login');
   if(!input||button?.disabled)return;
   const p=input.value;
@@ -174,7 +194,12 @@ async function login(){
   }catch(e){
     adminPassword='';
     sessionStorage.removeItem('freca_admin_password');
-    renderLogin('ログインまたは読み込みに失敗しました：'+(e.message||'再度お試しください'));
+    if(automatic&&input.isConnected){
+     setLoginBusy(false);
+     let note=$('#site-b-auto-login-error');
+     if(!note){note=document.createElement('p');note.id='site-b-auto-login-error';note.className='note';note.style.color='#b34664';$('#login-form').before(note);}
+     note.textContent='ログインできませんでした。入力内容を確認してください。';
+    }else renderLogin('ログインまたは読み込みに失敗しました：'+(e.message||'再度お試しください'));
   }
 }
 
@@ -246,8 +271,9 @@ function filteredCards(){
 }
 
 function draw(){
- const list=filteredCards();
- $('#list').innerHTML=list.length?list.map((x,i)=>{
+ const list=filteredCards(),host=$('#list');
+ if(!host)return;
+ const markup=(x,i)=>{
   const visible=x.visible!==false,id=esc(x.id);
   return `<article class="admin-card ${visible?'':'site-b-unlisted'} ${bulkSelectMode&&selected.has(String(x.id))?'site-b-card-selected':''}">
    <div class="site-b-picture">
@@ -265,16 +291,31 @@ function draw(){
      <button type="button" class="tiny-btn danger" data-delete="${id}">削除</button>
     </div>
    </div></article>`;
- }).join(''):'<div class="placeholder-panel">フレカがありません</div>';
- document.querySelectorAll('[data-preview]').forEach(b=>b.onclick=()=>{
-  if(siteBUploadInProgress||siteBSaveInProgress)return;
-  if(bulkSelectMode)toggleCardSelection(b.dataset.preview);
-  else openPreview(b.dataset.preview);
- });
- document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>openEditor(b.dataset.edit));
- document.querySelectorAll('[data-visibility]').forEach(b=>b.onclick=()=>toggleVisibility(b.dataset.visibility,b.dataset.currentVisible==='true'));
- document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>deleteOne(b.dataset.delete));
- document.querySelectorAll('[data-select]').forEach(b=>b.onclick=()=>toggleCardSelection(b.dataset.select));
+ };
+ // Draw the first screen immediately, append the remaining cards in small batches.
+ // Cancel old batches when a new search or edit changes the list.
+ const generation=(host._drawGeneration||0)+1;host._drawGeneration=generation;
+ const step=matchMedia('(min-width: 1100px)').matches?36:16;
+ let offset=0;
+ host.innerHTML=list.length?'':'<div class="placeholder-panel">フレカがありません</div>';
+ const append=()=>{
+  if(!host.isConnected||host._drawGeneration!==generation)return;
+  const start=offset;offset=Math.min(list.length,start+step);
+  if(offset>start)host.insertAdjacentHTML('beforeend',list.slice(start,offset).map((x,i)=>markup(x,start+i)).join(''));
+  if(offset<list.length)requestAnimationFrame(append);
+ };
+ append();
+ host.onclick=e=>{
+  const b=e.target.closest('[data-preview],[data-edit],[data-visibility],[data-delete],[data-select]');
+  if(!b||!host.contains(b))return;
+  if(b.hasAttribute('data-preview')){
+   if(siteBUploadInProgress||siteBSaveInProgress)return;
+   if(bulkSelectMode)toggleCardSelection(b.dataset.preview);else openPreview(b.dataset.preview);
+  }else if(b.hasAttribute('data-edit'))openEditor(b.dataset.edit);
+  else if(b.hasAttribute('data-visibility'))toggleVisibility(b.dataset.visibility,b.dataset.currentVisible==='true');
+  else if(b.hasAttribute('data-delete'))deleteOne(b.dataset.delete);
+  else if(b.hasAttribute('data-select'))toggleCardSelection(b.dataset.select);
+ };
  updateBar();
 }
 function closeSiteBUploadZoom(){
