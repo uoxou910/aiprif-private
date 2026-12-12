@@ -25,7 +25,7 @@ const publicCard=card=>{
 };
 let cards=[],query='',darkOnly=false,mikukoOnly=false,lastCardsUpdated='';const wideGrid=window.matchMedia('(min-width: 1400px)');
 const vault=window.FrecaPrivateOffline;
-let authToken='',authorized=false,offlineMode=false,lastRefresh=0,refreshing=false;
+let reconnectPin='',authToken='',authorized=false,offlineMode=false,lastRefresh=0,refreshing=false;
 const pinEnabled=window.SITE_D_CONFIG?.pinAuthEnabled===true;
 const pinSessionKey='freca_site_b_public_pin_token';
 if(pinEnabled)document.body.classList.add('site-b-pin-locked');
@@ -151,9 +151,10 @@ async function status(s=vault?.stats(cards)){
 async function unlockVault(create=false){
  try{await vault.unlock(create);return true;}catch(e){S.toast(e.message||'保存データを開けません');return false;}
 }
-async function openOffline(disconnected=false){
- if((navigator.onLine&&!disconnected)||!vault||!await vault.exists())return false;
- try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.getElementById('site-b-pin-screen')?.remove();document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);return false;}
+async function openOffline(pin){
+ if(!vault||!await vault.exists())throw Error('オフライン保存がありません');
+ if(!await vault.verifyPin(pin))throw Error('PINコードが違います');
+ try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.getElementById('site-b-pin-screen')?.remove();document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);throw Error('保存データを開けません');}
 }
 async function loadPublicCards(token=''){
  const d=await api('public',{},token);authToken=token;authorized=true;offlineMode=false;delete document.body.dataset.offlineMode;lastRefresh=Date.now();
@@ -173,8 +174,9 @@ async function refreshOnline(){
  try{
   let token=authToken;
   if(!token)try{token=sessionStorage.getItem(pinSessionKey)||'';}catch(_){}
+  if(offlineMode&&reconnectPin){const result=await api('pinLogin',{pin:reconnectPin});if(!result.token)return false;token=result.token;try{sessionStorage.setItem(pinSessionKey,token);}catch(_){};}
   if(offlineMode&&pinEnabled&&!token&&!sessionStorage.getItem('freca_admin_password'))return false;
-  await loadPublicCards(token);return true;
+  await loadPublicCards(token);reconnectPin='';return true;
  }catch(e){console.warn(e);return false;}
  finally{refreshing=false;}
 
@@ -200,18 +202,7 @@ function showPublicFailure(error){
   (needsSetup?'公開用GASの閲覧パスワード設定の変更が必要です。':'フレカの読み込みに失敗しました。')+
   ' <a href="legacy-index.html">旧閲覧画面を開く</a></div>';
 }
-async function connectionUnavailable(){
- if(!navigator.onLine)return true;
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
- try{
-  const url=new URL('index.html',location.href);url.searchParams.set('_freca_connectivity',Date.now().toString());
-  const response=await fetch(url,{cache:'no-store',signal:controller.signal});
-  return !response.ok;
- }catch(_){return true;}finally{clearTimeout(timer);}
-}
 async function startPinScreen(){
- // Check actual connectivity before showing PIN when a saved gallery exists.
- if(await vault?.exists()&&await connectionUnavailable()&&await openOffline(true))return;
  // An app-level gate only; the GAS must also disable its old unauthenticated GET list.
  const screen=document.createElement('section');
  screen.id='site-b-pin-screen';
@@ -233,8 +224,6 @@ async function startPinScreen(){
    '</div>'+
   '</div>';
  document.body.appendChild(screen);
- const offlineButton=document.createElement('button');offlineButton.type='button';offlineButton.className='btn';offlineButton.textContent='オフライン保存を開く';offlineButton.style.marginTop='16px';offlineButton.hidden=true;screen.querySelector('.site-b-pin-panel').append(offlineButton);
- 
  let entered='',waiting=false,unlocked=false,verifiedToken='';
  const status=screen.querySelector('.site-b-pin-message');
  const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='再試行';retry.hidden=true;status.after(retry);const reloadLink=document.createElement('a');reloadLink.href='./?refresh=1';reloadLink.setAttribute('data-freca-refresh','');reloadLink.textContent='再読み込み';reloadLink.style.cssText='display:block;margin-top:12px;font-size:12px;color:#93818c;text-align:center';screen.querySelector('.site-b-pin-panel').append(reloadLink);retry.onclick=()=>{retry.hidden=true;void submitPin();};
@@ -252,45 +241,33 @@ async function startPinScreen(){
   screen.remove();
   document.body.classList.remove('site-b-pin-locked');
  };
- async function autoOffline(){
-  if(unlocked||waiting)return;
-  waiting=true;
-  try{
-   if(await vault?.exists()&&await connectionUnavailable()&&await openOffline(true)){unlock();return;}
-   offlineButton.hidden=navigator.onLine||!(await vault?.exists());
-  }catch(e){console.warn(e);}
-  finally{waiting=false;}
- }
- offlineButton.onclick=()=>void autoOffline();
- const offlineChanged=()=>{if(!unlocked)void autoOffline();};
- window.addEventListener('offline',offlineChanged);
- window.addEventListener('online',offlineChanged);
- window.addEventListener('pageshow',offlineChanged);
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')offlineChanged();});
- if(!navigator.onLine){await autoOffline();if(unlocked)return;}
-
  async function submitPin(){
-  if(waiting||unlocked||(!verifiedToken&&entered.length!==4))return;
-  waiting=true;
-  status.classList.add('is-waiting');
-  message('認証中');
+  if(waiting||unlocked||entered.length!==4)return;
+  waiting=true;retry.hidden=true;status.classList.add('is-waiting');message('認証中');
+  const pin=entered;
   try{
-   const result=verifiedToken?{token:verifiedToken}:await api('pinLogin',{pin:entered});
-   if(!result.token)throw Error('認証情報を取得できませんでした');
-   verifiedToken=result.token;
-   try{sessionStorage.setItem(pinSessionKey,result.token);}catch(_){}
-   message('読み込み中');
-   // Do not unlock if the returned token cannot fetch the protected list.
-   await loadPublicCards(result.token);
-   // Keep the ring visible through the first gallery rendering frame.
-   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   let result;
+   if(navigator.onLine){
+    try{
+     result=await api('pinLogin',{pin});
+    }catch(e){
+     if(!/Load failed|Failed to fetch|NetworkError|タイムアウト|通信エラー/i.test(String(e.message)))throw e;
+     await openOffline(pin);reconnectPin=pin;unlock();return;
+    }
+    if(!result.token)throw Error('認証情報を取得できませんでした');
+    try{await vault?.rememberPin(pin);}catch(e){console.warn('PIN保存:',e);}
+    try{sessionStorage.setItem(pinSessionKey,result.token);}catch(_){}
+    verifiedToken=result.token;
+    message('読み込み中');
+    try{await loadPublicCards(result.token);}catch(e){
+     if(!/Load failed|Failed to fetch|NetworkError|タイムアウト|通信エラー/i.test(String(e.message)))throw e;
+     if(vault&&await vault.exists()){await openOffline(pin);unlock();return;}
+     throw e;
+    }
+   }else{await openOffline(pin);reconnectPin=pin;}
    unlock();
-  }catch(error){
-   if(verifiedToken&&/通信|Load failed|Failed to fetch|NetworkError|タイムアウト/i.test(String(error.message))){
-    message('認証済み・通信エラー。再試行してください',true);retry.hidden=false;
-   }else{verifiedToken='';entered='';redraw();message(String(error.message||'認証に失敗しました'),true);}
-
-  }finally{waiting=false;status.classList.remove('is-waiting');if(!unlocked)void autoOffline();}
+  }catch(e){entered='';redraw();message(String(e.message||'認証に失敗しました'),true);}
+  finally{waiting=false;status.classList.remove('is-waiting');}
  }
  function digit(n){
   if(waiting||unlocked||entered.length>=4)return;
@@ -315,38 +292,7 @@ async function startPinScreen(){
    event.preventDefault();erase();
   }
  });
- // The admin page keeps its password only in this tab's sessionStorage.
- // Re-check it against GAS, rather than trusting a client-side "logged in" flag.
- // Only a successfully verified admin session can skip the public PIN screen.
- if(navigator.onLine&&sessionStorage.getItem('freca_admin_password')){
-  waiting=true;
-  status.classList.add('is-waiting');
-  message('認証中');
-  try{
-   await loadPublicCards();
-   unlock();
-   return;
-  }catch(error){
-   // An expired/invalid administrator password does not grant public access.
-   // Fall through to the ordinary public PIN screen.
-   console.warn('管理者認証の再確認に失敗しました',error);
-   message('PINコードを入力してください');
-  }finally{waiting=false;status.classList.remove('is-waiting');if(!navigator.onLine&&!unlocked)void autoOffline();}
- }
- if(unlocked)return;
- const saved=sessionStorage.getItem(pinSessionKey);
- if(saved&&navigator.onLine){
-  waiting=true;
-  status.classList.add('is-waiting');
-  message('認証中');
-  try{
-   await loadPublicCards(saved);
-   unlock();
-  }catch(error){
-   if(/通信|Load failed|Failed to fetch|NetworkError|タイムアウト/i.test(String(error.message))){verifiedToken=saved;retry.hidden=false;message('認証済み情報で再試行できます',true);}
-   else{sessionStorage.removeItem(pinSessionKey);message('PINコードを入力してください');}
-  }finally{waiting=false;status.classList.remove('is-waiting');if(!navigator.onLine&&!unlocked)void autoOffline();}
- }
+
 }
 if(pinEnabled){
  try{await startPinScreen();}
