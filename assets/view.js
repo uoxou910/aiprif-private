@@ -151,9 +151,9 @@ async function status(s=vault?.stats(cards)){
 async function unlockVault(create=false){
  try{await vault.unlock(create);return true;}catch(e){S.toast(e.message||'保存データを開けません');return false;}
 }
-async function openOffline(){
- if(navigator.onLine||!vault||!await vault.exists())return false;
- try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);return false;}
+async function openOffline(disconnected=false){
+ if((navigator.onLine&&!disconnected)||!vault||!await vault.exists())return false;
+ try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.getElementById('site-b-pin-screen')?.remove();document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);return false;}
 }
 async function loadPublicCards(token=''){
  const d=await api('public',{},token);authToken=token;authorized=true;offlineMode=false;delete document.body.dataset.offlineMode;lastRefresh=Date.now();
@@ -200,8 +200,18 @@ function showPublicFailure(error){
   (needsSetup?'公開用GASの閲覧パスワード設定の変更が必要です。':'フレカの読み込みに失敗しました。')+
   ' <a href="legacy-index.html">旧閲覧画面を開く</a></div>';
 }
+async function connectionUnavailable(){
+ if(!navigator.onLine)return true;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),3500);
+ try{
+  const url=new URL('index.html',location.href);url.searchParams.set('_freca_connectivity',Date.now().toString());
+  const response=await fetch(url,{cache:'no-store',signal:controller.signal});
+  return !response.ok;
+ }catch(_){return true;}finally{clearTimeout(timer);}
+}
 async function startPinScreen(){
- if(await openOffline())return;
+ // Check actual connectivity before showing PIN when a saved gallery exists.
+ if(await vault?.exists()&&await connectionUnavailable()&&await openOffline(true))return;
  // An app-level gate only; the GAS must also disable its old unauthenticated GET list.
  const screen=document.createElement('section');
  screen.id='site-b-pin-screen';
@@ -243,16 +253,16 @@ async function startPinScreen(){
   document.body.classList.remove('site-b-pin-locked');
  };
  async function autoOffline(){
-  if(unlocked||waiting||navigator.onLine)return;
+  if(unlocked||waiting)return;
   waiting=true;
   try{
-   if(await openOffline()){unlock();return;}
-   offlineButton.hidden=!(await vault?.exists());
+   if(await vault?.exists()&&await connectionUnavailable()&&await openOffline(true)){unlock();return;}
+   offlineButton.hidden=navigator.onLine||!(await vault?.exists());
   }catch(e){console.warn(e);}
   finally{waiting=false;}
  }
  offlineButton.onclick=()=>void autoOffline();
- const offlineChanged=()=>{if(navigator.onLine){offlineButton.hidden=true;return;}void autoOffline();};
+ const offlineChanged=()=>{if(!unlocked)void autoOffline();};
  window.addEventListener('offline',offlineChanged);
  window.addEventListener('online',offlineChanged);
  window.addEventListener('pageshow',offlineChanged);
@@ -280,7 +290,7 @@ async function startPinScreen(){
     message('認証済み・通信エラー。再試行してください',true);retry.hidden=false;
    }else{verifiedToken='';entered='';redraw();message(String(error.message||'認証に失敗しました'),true);}
 
-  }finally{waiting=false;status.classList.remove('is-waiting');if(!navigator.onLine&&!unlocked)void autoOffline();}
+  }finally{waiting=false;status.classList.remove('is-waiting');if(!unlocked)void autoOffline();}
  }
  function digit(n){
   if(waiting||unlocked||entered.length>=4)return;
