@@ -140,12 +140,12 @@ async function refreshPictures(){
 }
 async function status(s=vault?.stats(cards)){
  if(!s)return;
- $('#offline-status').textContent=(s.enabled?s.count+' / '+s.total+'枚　':'')+s.info;
+ $('#offline-status').textContent=(s.enabled||s.busy?s.count+' / '+s.total+'枚　':'')+(s.info||'')+(!navigator.onLine?'　オフライン':'');
  const exists=await vault.exists();
  $('#offline-unlock').style.display=exists&&!s.enabled?'':'none';$('#offline-unlock').hidden=!exists||s.enabled;
  $('#offline-clear').style.display=exists?'':'none';$('#offline-clear').hidden=!exists;
  $('#offline-save').textContent=s.busy?'保存中…':exists?'オフライン保存を更新':'オフライン保存';
- $('#offline-status').textContent=(s.enabled?s.count+' / '+s.total+'枚　':'')+s.info;
+ $('#offline-status').textContent=(s.enabled||s.busy?s.count+' / '+s.total+'枚　':'')+(s.info||'')+(!navigator.onLine?'　オフライン':'');
  void refreshPictures();
 }
 async function unlockVault(create=false){
