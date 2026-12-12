@@ -209,7 +209,7 @@ async function startPinScreen(){
   '</div>';
  document.body.appendChild(screen);
  const offlineButton=document.createElement('button');offlineButton.type='button';offlineButton.className='btn';offlineButton.textContent='オフライン保存を開く';offlineButton.style.marginTop='16px';offlineButton.hidden=true;screen.querySelector('.site-b-pin-panel').append(offlineButton);
- const showOffline=async()=>{offlineButton.hidden=!(await vault?.exists())||navigator.onLine;};void showOffline();window.addEventListener('offline',showOffline);window.addEventListener('online',showOffline);
+ 
  let entered='',waiting=false,unlocked=false,verifiedToken='';
  const status=screen.querySelector('.site-b-pin-message');
  const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='再試行';retry.hidden=true;status.after(retry);const reloadLink=document.createElement('a');reloadLink.href='./?refresh=1';reloadLink.setAttribute('data-freca-refresh','');reloadLink.textContent='再読み込み';reloadLink.style.cssText='display:block;margin-top:12px;font-size:12px;color:#93818c;text-align:center';screen.querySelector('.site-b-pin-panel').append(reloadLink);retry.onclick=()=>{retry.hidden=true;void submitPin();};
@@ -227,7 +227,23 @@ async function startPinScreen(){
   screen.remove();
   document.body.classList.remove('site-b-pin-locked');
  };
- offlineButton.onclick=async()=>{if(navigator.onLine||waiting||unlocked)return;waiting=true;try{if(await openOffline())unlock();}finally{waiting=false;}};
+ async function autoOffline(){
+  if(unlocked||waiting||navigator.onLine)return;
+  waiting=true;
+  try{
+   if(await openOffline()){unlock();return;}
+   offlineButton.hidden=!(await vault?.exists());
+  }catch(e){console.warn(e);}
+  finally{waiting=false;}
+ }
+ offlineButton.onclick=()=>void autoOffline();
+ const offlineChanged=()=>{if(navigator.onLine){offlineButton.hidden=true;return;}void autoOffline();};
+ window.addEventListener('offline',offlineChanged);
+ window.addEventListener('online',offlineChanged);
+ window.addEventListener('pageshow',offlineChanged);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')offlineChanged();});
+ if(!navigator.onLine){await autoOffline();if(unlocked)return;}
+
  async function submitPin(){
   if(waiting||unlocked||(!verifiedToken&&entered.length!==4))return;
   waiting=true;
@@ -249,7 +265,7 @@ async function startPinScreen(){
     message('認証済み・通信エラー。再試行してください',true);retry.hidden=false;
    }else{verifiedToken='';entered='';redraw();message(String(error.message||'認証に失敗しました'),true);}
 
-  }finally{waiting=false;status.classList.remove('is-waiting');}
+  }finally{waiting=false;status.classList.remove('is-waiting');if(!navigator.onLine&&!unlocked)void autoOffline();}
  }
  function digit(n){
   if(waiting||unlocked||entered.length>=4)return;
@@ -277,7 +293,7 @@ async function startPinScreen(){
  // The admin page keeps its password only in this tab's sessionStorage.
  // Re-check it against GAS, rather than trusting a client-side "logged in" flag.
  // Only a successfully verified admin session can skip the public PIN screen.
- if(sessionStorage.getItem('freca_admin_password')){
+ if(navigator.onLine&&sessionStorage.getItem('freca_admin_password')){
   waiting=true;
   status.classList.add('is-waiting');
   message('認証中');
@@ -290,10 +306,11 @@ async function startPinScreen(){
    // Fall through to the ordinary public PIN screen.
    console.warn('管理者認証の再確認に失敗しました',error);
    message('PINコードを入力してください');
-  }finally{waiting=false;status.classList.remove('is-waiting');}
+  }finally{waiting=false;status.classList.remove('is-waiting');if(!navigator.onLine&&!unlocked)void autoOffline();}
  }
+ if(unlocked)return;
  const saved=sessionStorage.getItem(pinSessionKey);
- if(saved){
+ if(saved&&navigator.onLine){
   waiting=true;
   status.classList.add('is-waiting');
   message('認証中');
@@ -303,7 +320,7 @@ async function startPinScreen(){
   }catch(error){
    if(/通信|Load failed|Failed to fetch|NetworkError|タイムアウト/i.test(String(error.message))){verifiedToken=saved;retry.hidden=false;message('認証済み情報で再試行できます',true);}
    else{sessionStorage.removeItem(pinSessionKey);message('PINコードを入力してください');}
-  }finally{waiting=false;status.classList.remove('is-waiting');}
+  }finally{waiting=false;status.classList.remove('is-waiting');if(!navigator.onLine&&!unlocked)void autoOffline();}
  }
 }
 if(pinEnabled){
