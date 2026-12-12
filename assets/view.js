@@ -58,7 +58,7 @@ const grid=$('#grid'),loadTrigger=$('#infinite-loader');
 let filteredCards=[],renderedCount=0;
 const batchSize=()=>wideGrid.matches?24:12;
 function cardMarkup(x,i,offset){
- const saved=vault?.isSaved(x),src=offlineMode?"":siteBListThumb(x.image_url);
+ const saved=vault?.isSaved(x),src=offlineMode||saved?"":siteBListThumb(x.image_url);
  return `<article class="freca-card" data-id="${esc(x.id)}" style="--stagger:${Math.min(i,9)*32}ms"><div class="card-picture" data-id="${esc(x.id)}">${(offset+i)<2&&src?`<img src="${esc(src)}" alt="${esc(x.code)}" loading="eager" fetchpriority="high" decoding="async">`:cardImage(src,x.code)}<span class="offline-saved-check"${saved?'':' hidden'} aria-label="オフライン保存済み"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span></div><div class="card-detail"><div class="card-chara"><span class="site-b-character-name">${esc(x.chara)}</span>${x.darkened===true?'<span class="site-b-dark-label">(ダーク化)</span>':''}</div><div class="card-code">${esc(x.code)}</div></div></article>`;
 }
 function maybeLoadNext(){
@@ -148,15 +148,15 @@ async function status(s=vault?.stats(cards)){
  void refreshPictures();
 }
 async function unlockVault(create=false){
- const exists=await vault.exists();
- if(vault.stats().enabled)return true;
- const pass=prompt(exists?'オフライン保存用パスフレーズを入力':'オフライン保存用パスフレーズを設定（12文字以上。PINとは別）');
- if(pass===null)return false;
- if(!exists&&(!create||pass!==prompt('確認のため同じパスフレーズを入力'))){S.toast('パスフレーズが一致しません');return false;}
- try{await vault.unlock(pass,create);return true;}catch(e){S.toast(e.message);return false;}
+ try{await vault.unlock(create);return true;}catch(e){S.toast(e.message||'保存データを開けません');return false;}
+}
+async function openOffline(){
+ if(navigator.onLine||!vault||!await vault.exists())return false;
+ try{await vault.unlock(false);offlineMode=true;authorized=true;applyCards(vault.state);document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);return false;}
 }
 async function loadPublicCards(token=''){
  const d=await api('public',{},token);authToken=token;authorized=true;offlineMode=false;lastRefresh=Date.now();
+ if(vault&&await vault.exists()){try{await vault.unlock(false);}catch(e){console.warn(e);}}
  applyCards(d);
  if(vault?.stats().enabled)await vault.sync({cards,lastCardsUpdated},false,status);
  void status();
@@ -180,6 +180,7 @@ function showPublicFailure(error){
   ' <a href="legacy-index.html">旧閲覧画面を開く</a></div>';
 }
 async function startPinScreen(){
+ if(await openOffline())return;
  // An app-level gate only; the GAS must also disable its old unauthenticated GET list.
  const screen=document.createElement('section');
  screen.id='site-b-pin-screen';
@@ -219,7 +220,7 @@ async function startPinScreen(){
   screen.remove();
   document.body.classList.remove('site-b-pin-locked');
  };
- offlineButton.onclick=async()=>{if(navigator.onLine||waiting||unlocked)return;waiting=true;try{if(!await unlockVault())return;offlineMode=true;authorized=true;applyCards(vault.state);unlock();void status();}finally{waiting=false;}};
+ offlineButton.onclick=async()=>{if(navigator.onLine||waiting||unlocked)return;waiting=true;try{if(await openOffline())unlock();}finally{waiting=false;}};
  async function submitPin(){
   if(waiting||unlocked||entered.length!==4)return;
   waiting=true;
