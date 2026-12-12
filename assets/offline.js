@@ -58,7 +58,7 @@ async function sync(data,manual=false,notify=()=>{}){
   const todo=[...wanted].filter(([id])=>!saved.has(id));let index=0,failed=0;
   const imageCache=await caches.open(IMAGE_CACHE);
   let completed=0,firstError='';
-  info='保存中 0 / '+todo.length+'枚';notify(stats(rows));
+  info='保存中';notify(stats(rows));
   async function verify(src){await new Promise((resolve,reject)=>{const img=new Image();const timer=setTimeout(()=>finish(false),12000);function finish(ok){clearTimeout(timer);img.onload=img.onerror=null;ok?resolve():reject(Error('画像表示失敗'));}img.onload=()=>finish(img.naturalWidth>0);img.onerror=()=>finish(false);img.src=src;});}
   for(const [id,card] of todo){
    const url=await imageURL(id);
@@ -72,7 +72,7 @@ async function sync(data,manual=false,notify=()=>{}){
      saved.add(id);await write();
     }finally{clearTimeout(timer);}
    }catch(e){failed++;if(!firstError)firstError=e.name==='QuotaExceededError'?'容量不足':String(e.message||e);}
-   completed++;info='保存中 '+completed+' / '+todo.length+'枚'+(failed?'（失敗 '+failed+'枚）':'');notify(stats(rows));
+   completed++;info='保存中'+(failed?'（失敗 '+failed+'枚）':'');notify(stats(rows));
   }
   info=failed?'未保存 '+failed+'枚（'+firstError+'）':'保存完了';return true;
  }catch(e){info=String(e.message||e);return false;}finally{busy=false;notify(stats(data.cards));}
