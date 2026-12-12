@@ -153,10 +153,10 @@ async function unlockVault(create=false){
 }
 async function openOffline(){
  if(navigator.onLine||!vault||!await vault.exists())return false;
- try{await vault.unlock(false);offlineMode=true;authorized=true;applyCards(vault.state);document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);return false;}
+ try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);return false;}
 }
 async function loadPublicCards(token=''){
- const d=await api('public',{},token);authToken=token;authorized=true;offlineMode=false;lastRefresh=Date.now();
+ const d=await api('public',{},token);authToken=token;authorized=true;offlineMode=false;delete document.body.dataset.offlineMode;lastRefresh=Date.now();
  applyCards(d);
  // Authentication succeeds independently of optional local storage.
  void (async()=>{try{
@@ -168,13 +168,28 @@ async function loadPublicCards(token=''){
  }catch(e){console.warn('Offline storage:',e);}})();
 }
 async function refreshOnline(){
- if(!authorized||offlineMode||refreshing||!navigator.onLine)return false;
- refreshing=true;try{await loadPublicCards(authToken);return true;}catch(e){console.warn(e);return false;}finally{refreshing=false;}
+ if(!authorized||refreshing||!navigator.onLine)return false;
+ refreshing=true;
+ try{
+  let token=authToken;
+  if(!token)try{token=sessionStorage.getItem(pinSessionKey)||'';}catch(_){}
+  if(offlineMode&&pinEnabled&&!token&&!sessionStorage.getItem('freca_admin_password'))return false;
+  await loadPublicCards(token);return true;
+ }catch(e){console.warn(e);return false;}
+ finally{refreshing=false;}
+
 }
-$('#offline-save').onclick=async e=>{e.preventDefault();if(!authorized||offlineMode||!navigator.onLine||vault?.stats().busy)return;if(!await refreshOnline())return S.toast('一覧の更新に失敗しました');if(!await unlockVault(true))return;await vault.sync({cards,lastCardsUpdated},true,status);void status();};
+$('#offline-save').onclick=async e=>{e.preventDefault();if(!authorized||!navigator.onLine||vault?.stats().busy)return;if(!await refreshOnline())return S.toast(offlineMode?'オンライン更新には再読み込みしてPIN認証してください':'一覧の更新に失敗しました');if(!await unlockVault(true))return;await vault.sync({cards,lastCardsUpdated},true,status);void status();};
 $('#offline-unlock').onclick=async e=>{e.preventDefault();if(!authorized||!await unlockVault())return;if(!offlineMode)await vault.sync({cards,lastCardsUpdated},false,status);void status();};
 $('#offline-clear').onclick=async e=>{e.preventDefault();if(!authorized||vault?.stats().busy||!confirm('端末のオフライン保存データを削除しますか？'))return;await vault.clear();if(offlineMode){location.reload();return;}render();void status();};
-window.addEventListener('online',()=>{if(offlineMode){location.reload();return;}void refreshOnline();});
+let reconnectTimer;
+function reconnect(){
+ clearTimeout(reconnectTimer);
+ if(!navigator.onLine)return;
+ reconnectTimer=setTimeout(async()=>{if(await refreshOnline())return;if(offlineMode&&navigator.onLine)reconnectTimer=setTimeout(()=>void refreshOnline(),5000);},1200);
+}
+window.addEventListener('online',reconnect);
+window.addEventListener('offline',()=>clearTimeout(reconnectTimer));
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&Date.now()-lastRefresh>60000)void refreshOnline();});
 void vault?.register().catch(()=>{});
 function showPublicFailure(error){
