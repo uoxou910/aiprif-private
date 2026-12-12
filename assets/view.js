@@ -140,6 +140,7 @@ async function refreshPictures(){
 }
 async function status(s=vault?.stats(cards)){
  if(!s)return;
+ $('#offline-status').textContent=(s.enabled?s.count+' / '+s.total+'枚　':'')+s.info;
  const exists=await vault.exists();
  $('#offline-unlock').style.display=exists&&!s.enabled?'':'none';$('#offline-unlock').hidden=!exists||s.enabled;
  $('#offline-clear').style.display=exists?'':'none';$('#offline-clear').hidden=!exists;
