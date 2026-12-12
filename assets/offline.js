@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const CACHE='aiprif-private-encrypted-v1',root=new URL('./',location.href),metaURL=new URL('__private_vault__/meta',root).href;
+const CACHE='aiprif-private-device-v2',root=new URL('./',location.href),metaURL=new URL('__private_vault__/meta',root).href;
 const enc=new TextEncoder(),dec=new TextDecoder();
-let key=null,salt=null,state=null,saved=new Set(),busy=false,info='',reg=null;
+let key=null,state=null,saved=new Set(),busy=false,info='',reg=null;
 const urls=new Map(),pending=new Map();
 const rand=n=>crypto.getRandomValues(new Uint8Array(n));
 const b64=a=>btoa(String.fromCharCode(...a));
@@ -11,24 +11,37 @@ const cache=()=>caches.open(CACHE);
 const valid=c=>c&&c.visible!==false&&c.hidden!==true&&typeof c.code==='string';
 const identity=c=>JSON.stringify([String(c.image_url||''),String(c.updated_at||c.created_at||'')]);
 const imageURL=async id=>new URL('__private_vault__/image/'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(id))),x=>x.toString(16).padStart(2,'0')).join(''),root).href;
-async function derive(pass,s){const base=await crypto.subtle.importKey('raw',enc.encode(pass),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:s,iterations:600000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 async function seal(bytes,k=key){const iv=rand(12),body=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,bytes);return new Blob([iv,body]);}
 async function unseal(bytes,k=key){const a=new Uint8Array(bytes);return crypto.subtle.decrypt({name:'AES-GCM',iv:a.slice(0,12)},k,a.slice(12));}
 async function exists(){try{return !!await (await cache()).match(metaURL);}catch(_){return false;}}
-async function unlock(pass,create=false){
+// Device-local encryption key; no additional user password. This is not a PIN gate.
+const KEYDB='aiprif-private-device-key-v2';
+async function deviceKey(create){
+ const db=await new Promise((resolve,reject)=>{const r=indexedDB.open(KEYDB,1);r.onupgradeneeded=()=>r.result.createObjectStore('keys');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+ try{
+  const existing=await new Promise((resolve,reject)=>{const r=db.transaction('keys').objectStore('keys').get('device');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
+  if(existing)return existing;
+  if(!create)throw Error('端末の保存キーがありません');
+  const k=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  await new Promise((resolve,reject)=>{const tx=db.transaction('keys','readwrite');tx.objectStore('keys').put(k,'device');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+  return k;
+ }finally{db.close();}
+}
+async function unlock(create=false){
+ if(key&&state)return state;
  const c=await cache(),r=await c.match(metaURL);
  if(!r&&!create)throw Error('オフライン保存がありません');
- if(r){const s=unb64(r.headers.get('X-Vault-Salt')||'');const k=await derive(pass,s);
-  let data;try{data=JSON.parse(dec.decode(await unseal(await r.arrayBuffer(),k)));}catch(_){throw Error('パスフレーズが違います');}
+ const k=await deviceKey(!r&&create);
+ if(r){
+  const data=JSON.parse(dec.decode(await unseal(await r.arrayBuffer(),k)));
   if(!Array.isArray(data.cards)||!Array.isArray(data.saved))throw Error('保存データが破損しています');
-  key=k;salt=s;state=data;const keys=new Set((await c.keys()).map(x=>x.url));saved=new Set();for(const id of data.saved)if(keys.has(await imageURL(id)))saved.add(id);
- }else{
-  if(pass.length<12)throw Error('12文字以上のパスフレーズを設定してください');
-  salt=rand(16);key=await derive(pass,salt);state={cards:[],saved:[],lastCardsUpdated:''};saved=new Set();await write();
- }
+  key=k;state=data;
+  const keys=new Set((await c.keys()).map(x=>x.url));saved=new Set();
+  for(const id of data.saved)if(keys.has(await imageURL(id)))saved.add(id);
+ }else{key=k;state={cards:[],saved:[],lastCardsUpdated:''};saved=new Set();await write();}
  return state;
 }
-async function write(){if(!key||!state)throw Error('保存データがロックされています');state.saved=[...saved];const body=await seal(enc.encode(JSON.stringify(state)));await (await cache()).put(metaURL,new Response(body,{headers:{'X-Vault-Salt':b64(salt)}}));}
+async function write(){if(!key||!state)throw Error('保存データがロックされています');state.saved=[...saved];const body=await seal(enc.encode(JSON.stringify(state)));await (await cache()).put(metaURL,new Response(body));}
 function isSaved(c){return !!key&&saved.has(identity(c));}
 function stats(cards=state?.cards||[]){const rows=cards.filter(c=>c.image_url);return {count:rows.filter(isSaved).length,total:rows.length,busy,enabled:!!key,info};}
 function register(){if(!('serviceWorker' in navigator))return Promise.reject(Error('オフライン起動に対応していません'));if(!reg)reg=navigator.serviceWorker.register(new URL('offline-sw.js',root),{scope:root.pathname,updateViaCache:'none'}).catch(e=>{reg=null;throw e;});return reg;}
@@ -51,6 +64,6 @@ async function sync(data,manual=false,notify=()=>{}){
  }catch(e){info=String(e.message||e);return false;}finally{busy=false;notify(stats(data.cards));}
 }
 async function source(card){const id=identity(card);if(!isSaved(card))return '';if(urls.has(id))return urls.get(id);if(pending.has(id))return pending.get(id);const p=(async()=>{try{const r=await (await cache()).match(await imageURL(id));if(!r)throw Error('missing');const b=await unseal(await r.arrayBuffer());const u=URL.createObjectURL(new Blob([b]));urls.set(id,u);return u;}catch(_){saved.delete(id);return '';}})();pending.set(id,p);try{return await p;}finally{pending.delete(id);}}
-async function clear(){if(busy)return false;await caches.delete(CACHE);for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();saved.clear();key=null;salt=null;state=null;info='削除しました';return true;}
+async function clear(){if(busy)return false;await caches.delete(CACHE);for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();saved.clear();key=null;state=null;info='削除しました';return true;}
 window.FrecaPrivateOffline={exists,unlock,stats,sync,source,isSaved,clear,register,get state(){return state;}};
 })();
