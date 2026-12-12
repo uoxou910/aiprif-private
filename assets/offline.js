@@ -1,5 +1,6 @@
 (function(){
 'use strict';
+const IMAGE_CACHE='aiprif-private-image-responses-v3';
 const CACHE='aiprif-private-device-v2',root=new URL('./',location.href),metaURL=new URL('__private_vault__/meta',root).href;
 const enc=new TextEncoder(),dec=new TextDecoder();
 let key=null,state=null,saved=new Set(),busy=false,info='',reg=null;
@@ -36,7 +37,7 @@ async function unlock(create=false){
   const data=JSON.parse(dec.decode(await unseal(await r.arrayBuffer(),k)));
   if(!Array.isArray(data.cards)||!Array.isArray(data.saved))throw Error('保存データが破損しています');
   key=k;state=data;
-  const keys=new Set((await c.keys()).map(x=>x.url));saved=new Set();
+  const keys=new Set([...(await c.keys()),...(await (await caches.open(IMAGE_CACHE)).keys())].map(x=>x.url));saved=new Set();
   for(const id of data.saved)if(keys.has(await imageURL(id)))saved.add(id);
  }else{key=k;state={cards:[],saved:[],lastCardsUpdated:''};saved=new Set();await write();}
  return state;
@@ -45,25 +46,38 @@ async function write(){if(!key||!state)throw Error('保存データがロック�
 function isSaved(c){return !!key&&saved.has(identity(c));}
 function stats(cards=state?.cards||[]){const rows=cards.filter(c=>c.image_url);return {count:rows.filter(isSaved).length,total:rows.length,busy,enabled:!!key,info};}
 function register(){if(!('serviceWorker' in navigator))return Promise.reject(Error('オフライン起動に対応していません'));if(!reg)reg=navigator.serviceWorker.register(new URL('offline-sw.js',root),{scope:root.pathname,updateViaCache:'none'}).catch(e=>{reg=null;throw e;});return reg;}
-async function prepare(){await register();const worker=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('アプリの準備ができません')),20000))]);await new Promise((resolve,reject)=>{const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();reject(Error('アプリ本体の保存に失敗'));},25000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();e.data?.ok?resolve():reject(Error('アプリ本体の保存に失敗'));};worker.active.postMessage({type:'prepare-public-shell'},[ch.port2]);});}
+async function prepare(){await register();const worker=await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('アプリの準備ができません')),20000))]);await new Promise((resolve,reject)=>{const ch=new MessageChannel(),timer=setTimeout(()=>{ch.port1.close();reject(Error('アプリ本体の保存に失敗'));},25000);ch.port1.onmessage=e=>{clearTimeout(timer);ch.port1.close();e.data?.ok?resolve():reject(Error('アプリ本体の保存に失敗'));};worker.active.postMessage({type:'prepare-public-shell'},[ch.port2]);});if(!navigator.serviceWorker.controller)await new Promise((resolve,reject)=>{const done=()=>{if(navigator.serviceWorker.controller){clearTimeout(timer);navigator.serviceWorker.removeEventListener('controllerchange',done);resolve();}};const timer=setTimeout(()=>{navigator.serviceWorker.removeEventListener('controllerchange',done);reject(Error('再読み込みしてください'));},15000);navigator.serviceWorker.addEventListener('controllerchange',done);done();});}
 async function sync(data,manual=false,notify=()=>{}){
  if(!key||busy)return false;busy=true;info='準備中';notify(stats(data.cards));
  try{
   if(manual){await prepare();try{await navigator.storage?.persist?.();}catch(_){}}
   const rows=data.cards.filter(valid),wanted=new Map(rows.filter(c=>c.image_url).map(c=>[identity(c),c])),c=await cache();
-  for(const id of [...saved])if(!wanted.has(id)){await c.delete(await imageURL(id));saved.delete(id);if(urls.has(id)){URL.revokeObjectURL(urls.get(id));urls.delete(id);}}
+  for(const id of [...saved])if(!wanted.has(id)){await c.delete(await imageURL(id));await (await caches.open(IMAGE_CACHE)).delete(await imageURL(id));saved.delete(id);if(urls.has(id)){URL.revokeObjectURL(urls.get(id));urls.delete(id);}}
   state={cards:rows,lastCardsUpdated:data.lastCardsUpdated||'',saved:[]};await write();
   if(!manual){info='';return true;}
   const todo=[...wanted].filter(([id])=>!saved.has(id));let index=0,failed=0;
-  async function work(){while(index<todo.length){const [id,card]=todo[index++];try{
-   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);let response;try{response=await fetch(card.image_url,{mode:'cors',credentials:'omit',signal:controller.signal});if(!response.ok)throw Error('画像取得失敗');const blob=await response.blob();if(!blob.size)throw Error('空の画像');const tmp=URL.createObjectURL(blob);try{await new Promise((resolve,reject)=>{const img=new Image();img.onload=resolve;img.onerror=reject;img.src=tmp;});}finally{URL.revokeObjectURL(tmp);}const encrypted=await seal(await blob.arrayBuffer());await c.put(await imageURL(id),new Response(encrypted,{headers:{'Content-Type':'application/octet-stream'}}));saved.add(id);await write();}finally{clearTimeout(timer);}
-  }catch(_){failed++;}notify(stats(rows));}}
-  // One worker keeps the encrypted manifest consistent after each saved image.
-  while(index<todo.length){await work();await write();}
-  info=failed?'未保存 '+failed+'枚（取得元の制限または通信エラー）':'保存完了';return true;
+  const imageCache=await caches.open(IMAGE_CACHE);
+  let completed=0,firstError='';
+  info='保存中 0 / '+todo.length+'枚';notify(stats(rows));
+  async function verify(src){await new Promise((resolve,reject)=>{const img=new Image();const timer=setTimeout(()=>finish(false),12000);function finish(ok){clearTimeout(timer);img.onload=img.onerror=null;ok?resolve():reject(Error('画像表示失敗'));}img.onload=()=>finish(img.naturalWidth>0);img.onerror=()=>finish(false);img.src=src;});}
+  for(const [id,card] of todo){
+   const url=await imageURL(id);
+   try{
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+    try{
+     const r=await fetch(card.image_url,{mode:'no-cors',credentials:'omit',signal:controller.signal});
+     if(!r.ok&&r.type!=='opaque')throw Error('HTTP '+r.status);
+     await imageCache.put(url,r);
+     try{await verify(url);}catch(e){await imageCache.delete(url);throw e;}
+     saved.add(id);await write();
+    }finally{clearTimeout(timer);}
+   }catch(e){failed++;if(!firstError)firstError=e.name==='QuotaExceededError'?'容量不足':String(e.message||e);}
+   completed++;info='保存中 '+completed+' / '+todo.length+'枚'+(failed?'（失敗 '+failed+'枚）':'');notify(stats(rows));
+  }
+  info=failed?'未保存 '+failed+'枚（'+firstError+'）':'保存完了';return true;
  }catch(e){info=String(e.message||e);return false;}finally{busy=false;notify(stats(data.cards));}
 }
-async function source(card){const id=identity(card);if(!isSaved(card))return '';if(urls.has(id))return urls.get(id);if(pending.has(id))return pending.get(id);const p=(async()=>{try{const r=await (await cache()).match(await imageURL(id));if(!r)throw Error('missing');const b=await unseal(await r.arrayBuffer());const u=URL.createObjectURL(new Blob([b]));urls.set(id,u);return u;}catch(_){saved.delete(id);return '';}})();pending.set(id,p);try{return await p;}finally{pending.delete(id);}}
-async function clear(){if(busy)return false;await caches.delete(CACHE);for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();saved.clear();key=null;state=null;info='削除しました';return true;}
+async function source(card){const id=identity(card);if(!isSaved(card))return '';if(urls.has(id))return urls.get(id);if(pending.has(id))return pending.get(id);const p=(async()=>{try{const path=await imageURL(id);if(await (await caches.open(IMAGE_CACHE)).match(path))return path;const r=await (await cache()).match(path);if(!r)throw Error('missing');const b=await unseal(await r.arrayBuffer());const u=URL.createObjectURL(new Blob([b]));urls.set(id,u);return u;}catch(_){saved.delete(id);return '';}})();pending.set(id,p);try{return await p;}finally{pending.delete(id);}}
+async function clear(){if(busy)return false;await Promise.all([caches.delete(CACHE),caches.delete(IMAGE_CACHE)]);for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();saved.clear();key=null;state=null;info='削除しました';return true;}
 window.FrecaPrivateOffline={exists,unlock,stats,sync,source,isSaved,clear,register,get state(){return state;}};
 })();
