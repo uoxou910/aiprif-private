@@ -21,6 +21,7 @@ self.addEventListener('fetch',e=>{
  if(u.origin===root.origin&&u.pathname.startsWith(new URL('__private_vault__/image/',root).pathname)&&req.destination==='image'){
  e.respondWith((async()=>{return (await (await caches.open(IMAGES)).match(u.href))||Response.error();})());return;
  }
+ if(isEntry(u)&&u.searchParams.has('_freca_connectivity'))return;
  if(isEntry(u)&&req.mode==='navigate'){
   e.respondWith((async()=>{try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);let r;try{r=await fetch(req,{signal:controller.signal});}finally{clearTimeout(timer);}if(!r.ok)throw Error('navigation failed');await prepare(r).catch(()=>{});return r;}catch(err){return (await (await caches.open(SHELL)).match(entry))||Response.error();}})());return;
  }
