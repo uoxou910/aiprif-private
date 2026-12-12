@@ -79,5 +79,22 @@ async function sync(data,manual=false,notify=()=>{}){
 }
 async function source(card){const id=identity(card);if(!isSaved(card))return '';if(urls.has(id))return urls.get(id);if(pending.has(id))return pending.get(id);const p=(async()=>{try{const path=await imageURL(id);if(await (await caches.open(IMAGE_CACHE)).match(path))return path;const r=await (await cache()).match(path);if(!r)throw Error('missing');const b=await unseal(await r.arrayBuffer());const u=URL.createObjectURL(new Blob([b]));urls.set(id,u);return u;}catch(_){saved.delete(id);return '';}})();pending.set(id,p);try{return await p;}finally{pending.delete(id);}}
 async function clear(){if(busy)return false;await Promise.all([caches.delete(CACHE),caches.delete(IMAGE_CACHE)]);for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();saved.clear();key=null;state=null;info='削除しました';return true;}
-window.FrecaPrivateOffline={exists,unlock,stats,sync,source,isSaved,clear,register,get state(){return state;}};
+const pinURL=new URL('__private_vault__/pin-verifier-v1',root).href;
+async function pinDigest(pin,salt){
+ const base=await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveBits']);
+ return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:200000},base,256));
+}
+async function rememberPin(pin){
+ if(!/^[0-9]{4}$/.test(pin))throw Error('PIN形式が正しくありません');
+ const salt=rand(16),hash=await pinDigest(pin,salt);
+ await (await cache()).put(pinURL,new Response(JSON.stringify({salt:b64(salt),hash:b64(hash)})));
+}
+async function verifyPin(pin){
+ if(!/^[0-9]{4}$/.test(pin))return false;
+ const r=await (await cache()).match(pinURL);if(!r)throw Error('一度オンラインでPIN認証してください');
+ const data=await r.json(),expected=unb64(data.hash),actual=await pinDigest(pin,unb64(data.salt));
+ let diff=expected.length^actual.length;for(let i=0;i<actual.length;i++)diff|=actual[i]^(expected[i]||0);
+ return diff===0;
+}
+window.FrecaPrivateOffline={rememberPin,verifyPin,exists,unlock,stats,sync,source,isSaved,clear,register,get state(){return state;}};
 })();
