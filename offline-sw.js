@@ -1,5 +1,5 @@
 'use strict';
-const SHELL='aiprif-private-shell-v1', IMAGES='aiprif-private-unused-v1';
+const SHELL='aiprif-private-shell-v1', IMAGES='aiprif-private-image-responses-v3';
 const root=new URL(self.registration.scope), entry=new URL('index.html',root);
 const isEntry=u=>u.origin===root.origin&&(u.pathname===root.pathname||u.pathname===entry.pathname);
 const isAsset=u=>u.origin===root.origin&&/^assets\/(?:style\.css|config\.js|initial-colors\.js|core\.js|view\.js|offline\.js)$/.test(u.pathname.slice(root.pathname.length))&&u.pathname.startsWith(root.pathname);
@@ -18,6 +18,9 @@ self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
  const req=e.request,u=new URL(req.url);
  if(req.method!=='GET')return;
+ if(u.origin===root.origin&&u.pathname.startsWith(new URL('__private_vault__/image/',root).pathname)&&req.destination==='image'){
+ e.respondWith((async()=>{return (await (await caches.open(IMAGES)).match(u.href))||Response.error();})());return;
+ }
  if(isEntry(u)&&req.mode==='navigate'){
   e.respondWith((async()=>{try{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),7000);let r;try{r=await fetch(req,{signal:controller.signal});}finally{clearTimeout(timer);}if(!r.ok)throw Error('navigation failed');await prepare(r).catch(()=>{});return r;}catch(err){return (await (await caches.open(SHELL)).match(entry))||Response.error();}})());return;
  }
