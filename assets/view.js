@@ -157,10 +157,15 @@ async function openOffline(){
 }
 async function loadPublicCards(token=''){
  const d=await api('public',{},token);authToken=token;authorized=true;offlineMode=false;lastRefresh=Date.now();
- if(vault&&await vault.exists()){try{await vault.unlock(false);}catch(e){console.warn(e);}}
  applyCards(d);
- if(vault?.stats().enabled)await vault.sync({cards,lastCardsUpdated},false,status);
- void status();
+ // Authentication succeeds independently of optional local storage.
+ void (async()=>{try{
+  if(vault&&await vault.exists()){
+   await vault.unlock(false);
+   if(vault.stats().enabled)await vault.sync({cards,lastCardsUpdated},false,status);
+  }
+  await status();
+ }catch(e){console.warn('Offline storage:',e);}})();
 }
 async function refreshOnline(){
  if(!authorized||offlineMode||refreshing||!navigator.onLine)return false;
@@ -205,8 +210,9 @@ async function startPinScreen(){
  document.body.appendChild(screen);
  const offlineButton=document.createElement('button');offlineButton.type='button';offlineButton.className='btn';offlineButton.textContent='オフライン保存を開く';offlineButton.style.marginTop='16px';offlineButton.hidden=true;screen.querySelector('.site-b-pin-panel').append(offlineButton);
  const showOffline=async()=>{offlineButton.hidden=!(await vault?.exists())||navigator.onLine;};void showOffline();window.addEventListener('offline',showOffline);window.addEventListener('online',showOffline);
- let entered='',waiting=false,unlocked=false;
+ let entered='',waiting=false,unlocked=false,verifiedToken='';
  const status=screen.querySelector('.site-b-pin-message');
+ const retry=document.createElement('button');retry.type='button';retry.className='btn';retry.textContent='再試行';retry.hidden=true;status.after(retry);const reloadLink=document.createElement('a');reloadLink.href='./?refresh=1';reloadLink.setAttribute('data-freca-refresh','');reloadLink.textContent='再読み込み';reloadLink.style.cssText='display:block;margin-top:12px;font-size:12px;color:#93818c;text-align:center';screen.querySelector('.site-b-pin-panel').append(reloadLink);retry.onclick=()=>{retry.hidden=true;void submitPin();};
  const dots=[...screen.querySelectorAll('.site-b-pin-dot')];
  const redraw=()=>{
   dots.forEach((dot,i)=>dot.classList.toggle('filled',i<entered.length));
@@ -223,24 +229,26 @@ async function startPinScreen(){
  };
  offlineButton.onclick=async()=>{if(navigator.onLine||waiting||unlocked)return;waiting=true;try{if(await openOffline())unlock();}finally{waiting=false;}};
  async function submitPin(){
-  if(waiting||unlocked||entered.length!==4)return;
+  if(waiting||unlocked||(!verifiedToken&&entered.length!==4))return;
   waiting=true;
   status.classList.add('is-waiting');
   message('認証中');
   try{
-   const result=await api('pinLogin',{pin:entered});
+   const result=verifiedToken?{token:verifiedToken}:await api('pinLogin',{pin:entered});
    if(!result.token)throw Error('認証情報を取得できませんでした');
+   verifiedToken=result.token;
+   try{sessionStorage.setItem(pinSessionKey,result.token);}catch(_){}
    message('読み込み中');
    // Do not unlock if the returned token cannot fetch the protected list.
    await loadPublicCards(result.token);
-   sessionStorage.setItem(pinSessionKey,result.token);
    // Keep the ring visible through the first gallery rendering frame.
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    unlock();
   }catch(error){
-   entered='';
-   redraw();
-   message(String(error.message||'認証に失敗しました'),true);
+   if(verifiedToken&&/通信|Load failed|Failed to fetch|NetworkError|タイムアウト/i.test(String(error.message))){
+    message('認証済み・通信エラー。再試行してください',true);retry.hidden=false;
+   }else{verifiedToken='';entered='';redraw();message(String(error.message||'認証に失敗しました'),true);}
+
   }finally{waiting=false;status.classList.remove('is-waiting');}
  }
  function digit(n){
@@ -293,8 +301,8 @@ async function startPinScreen(){
    await loadPublicCards(saved);
    unlock();
   }catch(error){
-   sessionStorage.removeItem(pinSessionKey);
-   message('PINコードを入力してください');
+   if(/通信|Load failed|Failed to fetch|NetworkError|タイムアウト/i.test(String(error.message))){verifiedToken=saved;retry.hidden=false;message('認証済み情報で再試行できます',true);}
+   else{sessionStorage.removeItem(pinSessionKey);message('PINコードを入力してください');}
   }finally{waiting=false;status.classList.remove('is-waiting');}
  }
 }
