@@ -25,6 +25,7 @@ const publicCard=card=>{
 };
 let cards=[],query='',darkOnly=false,mikukoOnly=false,lastCardsUpdated='';const wideGrid=window.matchMedia('(min-width: 1400px)');
 const vault=window.FrecaPrivateOffline;
+document.body.classList.add('apple-design');
 let reconnectPin='',authToken='',authorized=false,offlineMode=false,lastRefresh=0,refreshing=false;
 const pinEnabled=window.SITE_D_CONFIG?.pinAuthEnabled===true;
 const pinSessionKey='freca_site_b_public_pin_token';
@@ -107,7 +108,7 @@ grid.addEventListener('click',async event=>{
  const local=await vault?.source(card);
  if(offlineMode&&!local){S.toast('この画像は未保存です');return;}
  $('#full-image').src=local||card.image_url;
- $('#overlay').classList.remove('hidden');
+ openZoom();
 });
 let searchTimer;
 $('#query').addEventListener('input',e=>{
@@ -120,7 +121,26 @@ $('#query').addEventListener('compositionend',e=>{
 });
 $('#public-dark-only').addEventListener('change',e=>{darkOnly=e.target.checked;render();});
 $('#public-mikuko-only').addEventListener('change',e=>{mikukoOnly=e.target.checked;render();});
-$('#close').onclick=()=>$('#overlay').classList.add('hidden');$('#overlay').onclick=e=>{if(e.target.id==='overlay')$('#overlay').classList.add('hidden');};document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#overlay').classList.add('hidden')});
+const zoomOverlay=$('#overlay'),zoomImage=$('#full-image');
+let zoomMotion=null,zoomSequence=0;
+const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches&&typeof zoomImage.animate==='function';
+function openZoom(){
+ ++zoomSequence;zoomMotion?.cancel();
+ zoomOverlay.classList.remove('apple-zoom-closing','hidden');
+ if(!motionAllowed())return;
+ zoomMotion=zoomImage.animate([{transform:'scale(.86)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:260,easing:'cubic-bezier(.22,1,.36,1)'});
+}
+function closeZoom(){
+ if(zoomOverlay.classList.contains('hidden')||zoomOverlay.classList.contains('apple-zoom-closing'))return;
+ const seq=++zoomSequence;
+ if(!motionAllowed()){zoomMotion?.cancel();zoomOverlay.classList.remove('apple-zoom-closing');zoomOverlay.classList.add('hidden');return;}
+ const from=getComputedStyle(zoomImage).transform,alpha=getComputedStyle(zoomImage).opacity;
+ zoomMotion?.cancel();zoomOverlay.classList.add('apple-zoom-closing');
+ zoomMotion=zoomImage.animate([{transform:from,opacity:alpha},{transform:'scale(.92)',opacity:0}],{duration:220,easing:'cubic-bezier(.22,1,.36,1)',fill:'forwards'});
+ const finish=()=>{if(seq!==zoomSequence)return;zoomOverlay.classList.add('hidden');zoomOverlay.classList.remove('apple-zoom-closing');zoomMotion?.cancel();};
+ zoomMotion.finished.then(finish,()=>{});
+}
+$('#close').onclick=closeZoom;zoomOverlay.onclick=e=>{if(e.target.id==='overlay')closeZoom();};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();});
 
 function applyCards(d){
  cards=(Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&x.visible!==false&&typeof x.code==='string').map(publicCard);
