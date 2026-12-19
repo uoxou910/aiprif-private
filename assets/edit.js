@@ -1,4 +1,10 @@
 (function(){
+// PC only: keep the mobile upload path and original image bytes unchanged.
+const desktopCardUpload=()=>matchMedia('(min-width:700px) and (any-pointer:fine)').matches;
+// Keep only one next-file payload in memory while a previous request is running.
+function prepareCardFile(read,file){
+ return Promise.resolve().then(()=>read(file)).then(data=>({ok:true,data}),error=>({ok:false,error}));
+}
 const C=window.SITE_D_CONFIG||{};
 let cards=[],q='',darkOnly=false,mikukoOnly=false,bulkSelectMode=false,selected=new Set(),bulkDarkTouched=false,
     adminPassword=sessionStorage.getItem('freca_admin_password')||'';
@@ -603,11 +609,19 @@ function openUploader(){
    && normalizeSearchText(String(card.code||'').trim())===code
    && !!card.darkened===!!item.darkened && !!card.mikuko===!!item.mikuko);
  };
+ const duplicateKey=(chara,code,darkened,mikuko)=>JSON.stringify([chara,code,!!darkened,!!mikuko]);
  const refreshDuplicates=()=>{
+  // Index once for multi-image PC uploads instead of scanning the full list per row.
+  const counts=desktopCardUpload()&&entries.length>1&&entries.some(x=>String(x.chara||'').trim()&&String(x.code||'').trim())?new Map():null;
+  if(counts)for(const card of cards){
+   const key=duplicateKey(normalizeSearchText(String(card.chara||'').trim()),normalizeSearchText(String(card.code||'').trim()),card.darkened,card.mikuko);
+   counts.set(key,(counts.get(key)||0)+1);
+  }
   for(const item of entries){
    const button=$('#upload-details [data-duplicate="'+item.key+'"]');
    if(!button)continue;
-   const count=duplicateMatches(item).length;
+   const chara=normalizeSearchText(String(item.chara||'').trim()),code=normalizeSearchText(String(item.code||'').trim());
+   const count=counts?(chara&&code?counts.get(duplicateKey(chara,code,item.darkened,item.mikuko))||0:0):duplicateMatches(item).length;
    button.textContent='同一:'+count+'件';
    button.disabled=count===0;
    button.setAttribute('aria-label',count?'一致する登録済みフレカ '+count+'件を表示':'一致する登録済みフレカはありません');
@@ -640,7 +654,7 @@ function openUploader(){
   const host=$('#upload-details');if(!host)return;
   if(entries.length<2)copyFirstChara=false;
   host.innerHTML=entries.map((item,i)=>`<div class="upload-entry" data-entry="${item.key}">
-   <button type="button" class="upload-thumb site-b-upload-zoom-trigger" data-zoom="${item.key}" aria-label="${i+1}件目の画像を拡大"><img src="${esc(item.preview)}" alt="画像プレビュー" loading="lazy"></button>
+   <button type="button" class="upload-thumb site-b-upload-zoom-trigger" data-zoom="${item.key}" aria-label="${i+1}件目の画像を拡大"><img src="${esc(item.preview)}" alt="画像プレビュー" loading="lazy"${desktopCardUpload()?' decoding="async"':''}></button>
    <div class="upload-fields">
     <input type="text" data-chara="${item.key}" aria-label="${i+1}件目のキャラ名" placeholder="キャラ名" maxlength="120" value="${esc(item.chara)}">
     <input type="text" data-code="${item.key}" aria-label="${i+1}件目のコーデ名" placeholder="コーデ名" maxlength="120" value="${esc(item.code)}">
@@ -777,13 +791,18 @@ function openUploader(){
  let complete=0;
  const created=[],errors=[];
  try{
+  const desktop=desktopCardUpload();
+  let ahead=null;
   for(let i=0;i<work.length;i++){
    const item=work[i];
    let uploadedId='';
    siteBShowSaving(`フレカを登録中… ${i+1}/${work.length}件。このページを閉じないでください`);
    try{
-    const data=await readDataURL(item.file);
-    const saved=await post('upload',{filename:item.file.name,mimeType:item.file.type||'image/png',data});
+    const current=ahead||prepareCardFile(readDataURL,item.file);
+    ahead=desktop&&i+1<work.length?prepareCardFile(readDataURL,work[i+1].file):null;
+    const ready=await current;
+    if(!ready.ok)throw ready.error;
+    const saved=await post('upload',{filename:item.file.name,mimeType:item.file.type||'image/png',data:ready.data});
     uploadedId=saved.card?.id||'';
     if(!uploadedId)throw Error('アップロードしたカードIDが取得できませんでした');
     await post('update',{id:uploadedId,chara:item.chara,code:siteBEncodeCode(item.code,item.darkened,item.mikuko)});
