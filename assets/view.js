@@ -176,8 +176,8 @@ async function openOffline(pin){
  if(!await vault.verifyPin(pin))throw Error('PINコードが違います');
  try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.getElementById('site-b-pin-screen')?.remove();document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);throw Error('保存データを開けません');}
 }
-async function loadPublicCards(token=''){
- const d=await api('public',{},token);authToken=token;authorized=true;offlineMode=false;delete document.body.dataset.offlineMode;lastRefresh=Date.now();
+async function loadPublicCards(token='',preloaded=null){
+ const d=preloaded||await api('public',{},token);authToken=token;authorized=true;offlineMode=false;delete document.body.dataset.offlineMode;lastRefresh=Date.now();
  applyCards(d);
  // Authentication succeeds independently of optional local storage.
  void (async()=>{try{
@@ -194,9 +194,10 @@ async function refreshOnline(){
  try{
   let token=authToken;
   if(!token)try{token=sessionStorage.getItem(pinSessionKey)||'';}catch(_){}
-  if(offlineMode&&reconnectPin){const result=await api('pinLogin',{pin:reconnectPin});if(!result.token)return false;token=result.token;try{sessionStorage.setItem(pinSessionKey,token);}catch(_){};}
+  let preloaded=null;
+  if(offlineMode&&reconnectPin){const result=await api('pinLogin',{pin:reconnectPin,includeCards:true});if(!result.token)return false;token=result.token;preloaded=result.publicData;try{sessionStorage.setItem(pinSessionKey,token);}catch(_){};}
   if(offlineMode&&pinEnabled&&!token&&!sessionStorage.getItem('freca_admin_password'))return false;
-  await loadPublicCards(token);reconnectPin='';return true;
+  await loadPublicCards(token,preloaded);reconnectPin='';return true;
  }catch(e){console.warn(e);return false;}
  finally{refreshing=false;}
 
@@ -269,17 +270,19 @@ async function startPinScreen(){
    let result;
    if(navigator.onLine){
     try{
-     result=await api('pinLogin',{pin});
+     result=await api('pinLogin',{pin,includeCards:true});
     }catch(e){
      if(!/Load failed|Failed to fetch|NetworkError|タイムアウト|通信エラー/i.test(String(e.message)))throw e;
      await openOffline(pin);reconnectPin=pin;unlock();return;
     }
     if(!result.token)throw Error('認証情報を取得できませんでした');
-    try{await vault?.rememberPin(pin);}catch(e){console.warn('PIN保存:',e);}
+    // Prepare the unchanged offline PIN verifier concurrently with list loading.
+    const remember=Promise.resolve().then(()=>vault?.rememberPin(pin)).catch(e=>console.warn('PIN保存:',e));
     try{sessionStorage.setItem(pinSessionKey,result.token);}catch(_){}
     verifiedToken=result.token;
     message('読み込み中');
-    try{await loadPublicCards(result.token);}catch(e){
+    try{await loadPublicCards(result.token,result.publicData);}catch(e){
+     await remember;
      if(!/Load failed|Failed to fetch|NetworkError|タイムアウト|通信エラー/i.test(String(e.message)))throw e;
      if(vault&&await vault.exists()){await openOffline(pin);unlock();return;}
      throw e;

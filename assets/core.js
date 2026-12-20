@@ -53,7 +53,10 @@ async function api(action,payload={},token=''){
  if(pinEnabled&&action==='pinLogin'){
   const pin=String(payload.pin??'');
   if(!/^[0-9]{4}$/.test(pin))throw Error('4桁のPINを入力してください');
-  return pinRequest_('pinLogin',{pin});
+  const result=await pinRequest_('pinLogin',{pin,...(payload.includeCards?{includeCards:'1'}:{})});
+  // Older deployed GAS ignores includeCards; retain the authenticated list fallback.
+  if(result.token&&Array.isArray(result.cards))result.publicData=normalizePublicResult(result);
+  return result;
  }
  if(action!=='public')throw Error('サイトBの管理操作は専用APIを利用します');
  // A signed-in administrator may read the public list through the existing
@@ -79,6 +82,9 @@ async function api(action,payload={},token=''){
   result=await res.json();
   if(result.ok===false)throw Error(result.error||'公開データを取得できませんでした');
  }
+ return normalizePublicResult(result);
+}
+function normalizePublicResult(result){
  const rows=Array.isArray(result)?result:(Array.isArray(result.cards)?result.cards:[]);
  if(!Array.isArray(rows))throw Error('公開データの形式が正しくありません');
  const cards=rows.filter(x=>x&&x.visible!==false&&typeof x.code==='string')

@@ -30,14 +30,28 @@ function siteBPinProperty_() {
   return pin;
 }
 
-function siteBPinIssue_(submitted) {
+function siteBPinIssue_(submitted,includeCards) {
   const actual=siteBPinProperty_();
   if(String(submitted==null?'':submitted)!==actual)
     return siteBPinJson_({ok:false,error:'PINコードが違います'});
   const token=Utilities.getUuid().replace(/-/g,'')+
               Utilities.getUuid().replace(/-/g,'');
   CacheService.getScriptCache().put('site_b_pin_'+token,'1',SITE_B_PUBLIC_TOKEN_SECONDS);
-  return siteBPinJson_({ok:true,token,expiresIn:SITE_B_PUBLIC_TOKEN_SECONDS});
+  const result={ok:true,token,expiresIn:SITE_B_PUBLIC_TOKEN_SECONDS};
+  // Only a verified PIN may receive the card list. Keep old clients compatible.
+  if(includeCards) {
+    try {
+      const list=JSON.parse(siteBPinPublicList_().getContent());
+      if(list&&list.ok!==false) {
+        const cards=Array.isArray(list)?list:list.cards;
+        if(Array.isArray(cards))result.cards=cards;
+      }
+    } catch(error) {
+      // If the list cannot be returned inline the client uses authenticated pinList.
+      console.warn('PIN list unavailable; using separate authenticated list');
+    }
+  }
+  return siteBPinJson_(result);
 }
 
 function siteBPinAuthorize_(token) {
@@ -47,6 +61,15 @@ function siteBPinAuthorize_(token) {
   if(cache.get(key)!=='1')return false;
   cache.put(key,'1',SITE_B_PUBLIC_TOKEN_SECONDS);
   return true;
+}
+
+function siteBPinPublicList_() {
+  return siteBOriginalDoGet({
+    parameter:{action:'list'},
+    parameters:{action:['list']},
+    queryString:'action=list',
+    contentLength:-1
+  });
 }
 
 function doGet(e) {
@@ -59,19 +82,14 @@ function doPost(e) {
   const action=String(params.action||'');
   try {
     if(action==='pinLogin') {
-      return siteBPinIssue_(params.pin);
+      return siteBPinIssue_(params.pin,params.includeCards==='1');
     }
     if(action==='pinList') {
       if(!siteBPinAuthorize_(params.token))
         return siteBPinJson_({ok:false,error:'PIN_REQUIRED'});
       // Call the EXISTING public-list implementation internally only after auth.
       // There is no public GET route to reach it.
-      return siteBOriginalDoGet({
-        parameter:{action:'list'},
-        parameters:{action:['list']},
-        queryString:'action=list',
-        contentLength:-1
-      });
+      return siteBPinPublicList_();
     }
     // Leave admin auth, upload, update, visibility and deletion untouched.
     return siteBOriginalDoPost(e);
