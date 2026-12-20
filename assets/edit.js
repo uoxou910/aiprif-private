@@ -799,10 +799,13 @@ function openUploader(){
     ahead=i+1<work.length?prepareCardFile(readDataURL,work[i+1].file):null;
     const ready=await current;
     if(!ready.ok)throw ready.error;
-    const saved=await post('upload',{filename:item.file.name,mimeType:item.file.type||'image/png',data:ready.data});
+    const encodedCode=siteBEncodeCode(item.code,item.darkened,item.mikuko);
+    const saved=await post('upload',{filename:item.file.name,mimeType:item.file.type||'image/png',data:ready.data,chara:item.chara,code:encodedCode});
     uploadedId=saved.card?.id||'';
     if(!uploadedId)throw Error('アップロードしたカードIDが取得できませんでした');
-    await post('update',{id:uploadedId,chara:item.chara,code:siteBEncodeCode(item.code,item.darkened,item.mikuko)});
+    // New GAS saves the names with the image. Older deployments still need update.
+    if(saved.card.chara!==item.chara||saved.card.code!==encodedCode)
+     await post('update',{id:uploadedId,chara:item.chara,code:encodedCode});
     created.push({...saved.card,id:uploadedId,chara:item.chara,code:item.code,darkened:item.darkened,mikuko:item.mikuko});
     complete++;
    }catch(err){
