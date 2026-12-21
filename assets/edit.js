@@ -4,7 +4,7 @@ function prepareCardFile(read,file){
  return Promise.resolve().then(()=>read(file)).then(data=>({ok:true,data}),error=>({ok:false,error}));
 }
 const C=window.SITE_D_CONFIG||{};
-let cards=[],q='',darkOnly=false,mikukoOnly=false,bulkSelectMode=false,selected=new Set(),bulkDarkTouched=false,
+let cards=[],q='',darkOnly=false,mikukoOnly=false,unnamedOnly=false,bulkSelectMode=false,selected=new Set(),bulkDarkTouched=false,
     adminPassword=sessionStorage.getItem('freca_admin_password')||'';
 let siteBUploadInProgress=false;
 let siteBSaveInProgress=false;
@@ -230,7 +230,8 @@ function render(){
  <div class="admin-shell"><div class="animated-content">
  <div class="section-head"><h2>フレカ一覧 <small class="note">${cards.length}件・公開${publicCount}件</small></h2></div>
  <input id="files" type="file" accept="image/*" multiple hidden>
- <div class="site-b-search-filter-row"><label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg><input id="q" type="search" placeholder="" aria-label="キャラ名・コーデ名で検索" autocomplete="off" spellcheck="false" value="${esc(q)}"></label><div class="site-b-filter-group"><label class="site-b-dark-check site-b-dark-search"><input type="checkbox" id="dark-only" ${darkOnly?'checked':''}>ダーク化</label><label class="site-b-dark-check site-b-dark-search"><input type="checkbox" id="mikuko-only" ${mikukoOnly?'checked':''}>ミクコ</label></div></div>
+ <div class="site-b-search-filter-row"><label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg><input id="q" type="search" placeholder="" aria-label="キャラ名・コーデ名で検索" autocomplete="off" spellcheck="false" value="${esc(q)}"></label><div class="site-b-filter-group"><label class="site-b-dark-check site-b-dark-search"><input type="checkbox" id="dark-only" ${darkOnly?'checked':''}>ダーク化</label><label class="site-b-dark-check site-b-dark-search"><input type="checkbox" id="mikuko-only" ${mikukoOnly?'checked':''} >ミクコ</label></div></div>
+ <div style="display:flex;justify-content:flex-end;margin:6px 0 9px"><label class="site-b-dark-check"><input type="checkbox" id="unnamed-only" ${unnamedOnly?'checked':''}>コーデ名未設定</label></div>
  <div class="admin-card-grid" id="list"></div></div></div>
  <div class="site-b-bulkbar" id="bar" role="group" aria-label="選択フレカの一括操作"><span id="selCount" aria-live="polite">0件選択中</span><label class="site-b-bulk-dark-check"><input type="checkbox" id="bulk-dark-checkbox">ダーク化</label><button type="button" class="btn primary" id="bulk-dark-apply" disabled>反映</button><button type="button" class="btn danger" id="bulk-delete" disabled>削除</button><button type="button" class="tiny-btn" id="bulk-cancel">キャンセル</button></div>
  <div class="overlay hidden" id="adminModal"><img id="adminModalImg" alt="フレカ拡大"><button class="overlay-close" id="adminModalClose" type="button" aria-label="閉じる">×</button></div>
@@ -252,6 +253,7 @@ function render(){
  let timer;$('#q').oninput=e=>{clearTimeout(timer);const v=e.target.value;timer=setTimeout(()=>{q=v;draw();},120);};
  $('#dark-only').onchange=e=>{darkOnly=e.target.checked;draw();};
  $('#mikuko-only').onchange=e=>{mikukoOnly=e.target.checked;draw();};
+ $('#unnamed-only').onchange=e=>{unnamedOnly=e.target.checked;draw();};
  $('#bulk-toggle').onclick=()=>{
   if(siteBUploadInProgress||siteBSaveInProgress){toast('保存処理中です');return;}
   bulkSelectMode=!bulkSelectMode;
@@ -270,6 +272,7 @@ function filteredCards(){
  return cards.filter(x=>
   (!darkOnly||x.darkened===true)&&
   (!mikukoOnly||x.mikuko===true)&&
+  (!unnamedOnly||!String(x.code||'').trim()||String(x.code).trim()==='コーデ名未設定')&&
   (!q||normalizeSearchText(`${x.chara} ${x.code}`).includes(nq))
  );
 }
@@ -896,7 +899,7 @@ async function saveCard(id){
     // Avoid rebuilding every image when only a label changed.
     const button=[...document.querySelectorAll('#list [data-edit]')].find(b=>b.dataset.edit===String(id));
     const row=button?.closest('.admin-card');
-    if(!q&&!darkOnly&&!mikukoOnly&&row){
+    if(!q&&!darkOnly&&!mikukoOnly&&!unnamedOnly&&row){
      const title=row.querySelector('.admin-title'),subtitle=row.querySelector('.admin-sub');
      if(title){
       const name=document.createElement('span');
