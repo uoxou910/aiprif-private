@@ -7,6 +7,7 @@ const C=window.SITE_D_CONFIG||{};
 let cards=[],authToken='';try{authToken=sessionStorage.getItem('freca_site_b_public_pin_token')||'';}catch(_){};
 let siteBUploadInProgress=false;
 let siteBSaveInProgress=false;
+let inlineRoot=null,inlineClose=null,inlineCreated=[],inlineNotice='';
 function siteBShowSaving(message){
  let el=document.getElementById('site-b-save-progress');
  if(!el){
@@ -14,7 +15,7 @@ function siteBShowSaving(message){
   el.id='site-b-save-progress';
   el.setAttribute('role','status');
   el.setAttribute('aria-live','polite');
-  document.body.appendChild(el);
+  (inlineRoot||document.body).appendChild(el);
  }
  el.textContent=message;
 }
@@ -26,7 +27,7 @@ window.addEventListener('beforeunload',e=>{
  }
 });
 
-const $=s=>document.querySelector(s);
+const $=s=>(inlineRoot||document).querySelector(inlineRoot&&s==='#editor-host'?'#site-b-inline-editor-host':inlineRoot&&s==='#toast'?'#site-b-inline-toast':s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({
   '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
 }[c]));
@@ -96,6 +97,7 @@ function showMessage(t,m){
 }
 
 function returnToList(){
+ if(inlineRoot){finishInline();return;}
  try{sessionStorage.setItem('freca_site_b_return_from_register','1');}catch(_){}
  location.replace('index.html');
 }
@@ -115,20 +117,20 @@ async function init(){
  }
 }
 function render(){
- document.body.innerHTML='<main class="container site-b-registration-base"><a href="index.html" id="registration-back">＜ 戻る</a><button class="btn primary" type="button" id="upload-trigger">＋ フレカを追加</button></main><div id="editor-host"></div><div class="toast" id="toast"></div>';
+ (inlineRoot||document.body).innerHTML='<main class="container site-b-registration-base"><a href="index.html" id="registration-back">＜ 戻る</a><button class="btn primary" type="button" id="upload-trigger">＋ フレカを追加</button></main><div id="'+(inlineRoot?'site-b-inline-editor-host':'editor-host')+'"></div><div class="toast" id="'+(inlineRoot?'site-b-inline-toast':'toast')+'"></div>';
  $('#registration-back').onclick=e=>{e.preventDefault();if(!siteBUploadInProgress)returnToList();};
  $('#upload-trigger').onclick=openUploader;
  openUploader();
 }
 document.addEventListener('keydown',e=>{
- if(e.key!=='Escape'||siteBUploadInProgress)return;
+ if((!inlineRoot&&document.body.dataset.page!=='edit')||e.key!=='Escape'||siteBUploadInProgress)return;
  if(closeSiteBUploadZoom())return;
  const duplicates=$('#site-b-duplicates-modal');
  if(duplicates&&!duplicates.classList.contains('hidden')){$('#site-b-duplicates-close').click();return;}
  $('#upload-close')?.click();
 });
 function closeSiteBUploadZoom(){
- const zoom=document.querySelector('#site-b-upload-zoom');
+ const zoom=$('#site-b-upload-zoom');
  if(!zoom || zoom.classList.contains('hidden'))return false;
  zoom.classList.add('hidden');
  zoom.querySelector('img')?.removeAttribute('src');
@@ -341,13 +343,19 @@ function openUploader(){
   heic:'image/heic',heif:'image/heif',tif:'image/tiff',tiff:'image/tiff'
  };
  const MAX_IMAGE=8*1024*1024,MAX_ZIP=150*1024*1024,MAX_UNPACKED=180*1024*1024;
- const entries=[];let serial=0,preparing=false,submitting=false,closed=false,copyFirstChara=false;
+ const entries=[];let serial=0,preparing=false,submitting=false,closed=false,copyFirstChara=false,preparedHead=null;
+ // Start preparing the first original file while the user enters its names.
+ const warmHead=()=>{
+  const file=entries[0]?.file;
+  if(!file){preparedHead=null;return;}
+  if(preparedHead?.file!==file)preparedHead={file,promise:prepareCardFile(readDataURL,file)};
+ };
  const getExt=name=>String(name).split('.').pop().toLowerCase();
  const isImageName=name=>Object.prototype.hasOwnProperty.call(imageMime,getExt(name));
  const displayName=path=>String(path).replace(/\\/g,'/').split('/').pop();
  const notify=msg=>{const el=$('#upload-status');if(el){el.textContent=msg;el.hidden=!msg;}};
  const revoke=item=>{if(item.preview)URL.revokeObjectURL(item.preview);};
- const release=()=>{entries.forEach(revoke);entries.length=0;};
+ const release=()=>{entries.forEach(revoke);entries.length=0;preparedHead=null;};
  const dismiss=()=>{
   if(submitting)return;
   closed=true;release();closeEditor();returnToList();
@@ -404,27 +412,20 @@ function openUploader(){
  };
  $('#site-b-duplicates-close').onclick=closeDuplicates;
  duplicatesModal.onclick=e=>{if(e.target===duplicatesModal)closeDuplicates();};
- const duplicateMatches=item=>{
-  const chara=normalizeSearchText(String(item.chara||'').trim());
-  const code=normalizeSearchText(String(item.code||'').trim());
-  if(!chara||!code)return [];
-  return cards.filter(card=>normalizeSearchText(String(card.chara||'').trim())===chara
-   && normalizeSearchText(String(card.code||'').trim())===code
-   && !!card.darkened===!!item.darkened && !!card.mikuko===!!item.mikuko);
- };
- const duplicateKey=(chara,code,darkened,mikuko)=>JSON.stringify([chara,code,!!darkened,!!mikuko]);
+ const duplicateKey=item=>JSON.stringify([normalizeSearchText(String(item.chara||'').trim()),normalizeSearchText(String(item.code||'').trim()),!!item.darkened,!!item.mikuko]);
+ // The registered list is fixed during this form; build its duplicate index only once.
+ const duplicateIndex=new Map();
+ for(const card of cards){
+  const key=duplicateKey(card);
+  if(!duplicateIndex.has(key))duplicateIndex.set(key,[]);
+  duplicateIndex.get(key).push(card);
+ }
+ const duplicateMatches=item=>String(item.chara||'').trim()&&String(item.code||'').trim()?(duplicateIndex.get(duplicateKey(item))||[]):[];
  const refreshDuplicates=()=>{
-  // Index once for multi-image uploads instead of scanning the full list per row.
-  const counts=entries.length>1&&entries.some(x=>String(x.chara||'').trim()&&String(x.code||'').trim())?new Map():null;
-  if(counts)for(const card of cards){
-   const key=duplicateKey(normalizeSearchText(String(card.chara||'').trim()),normalizeSearchText(String(card.code||'').trim()),card.darkened,card.mikuko);
-   counts.set(key,(counts.get(key)||0)+1);
-  }
   for(const item of entries){
    const button=$('#upload-details [data-duplicate="'+item.key+'"]');
    if(!button)continue;
-   const chara=normalizeSearchText(String(item.chara||'').trim()),code=normalizeSearchText(String(item.code||'').trim());
-   const count=counts?(chara&&code?counts.get(duplicateKey(chara,code,item.darkened,item.mikuko))||0:0):duplicateMatches(item).length;
+   const count=duplicateMatches(item).length;
    button.textContent='同一:'+count+'件';
    button.disabled=count===0;
    button.setAttribute('aria-label',count?'一致する登録済みフレカ '+count+'件を表示':'一致する登録済みフレカはありません');
@@ -455,6 +456,7 @@ function openUploader(){
  };
  const paint=()=>{
   const host=$('#upload-details');if(!host)return;
+  warmHead();
   if(entries.length<2)copyFirstChara=false;
   host.innerHTML=entries.map((item,i)=>`<div class="upload-entry" data-entry="${item.key}">
    <button type="button" class="upload-thumb site-b-upload-zoom-trigger" data-zoom="${item.key}" aria-label="${i+1}件目の画像を拡大"><img src="${esc(item.preview)}" alt="画像プレビュー" loading="lazy" decoding="async"></button>
@@ -586,7 +588,8 @@ function openUploader(){
  closed=true;
  picker.disabled=true;
  submit.disabled=true;
- // Return to the card list now. Only the upload is still running.
+ // Reuse the first file prepared during form entry, without changing its bytes.
+ const initial=preparedHead?.file===work[0].file?preparedHead.promise:null;
  release();
  closeEditor();
  siteBUploadInProgress=true;
@@ -594,7 +597,7 @@ function openUploader(){
  let complete=0;
  const created=[],errors=[];
  try{
-  let ahead=null;
+  let ahead=initial;
   for(let i=0;i<work.length;i++){
    const item=work[i];
    let uploadedId='';
@@ -624,15 +627,15 @@ function openUploader(){
  }finally{
   siteBUploadInProgress=false;
   // The GAS already returned the saved cards; avoid an extra adminList request.
-  if(created.length)cards.unshift(...created.reverse());
+  if(created.length){const newest=created.reverse();cards.unshift(...newest);if(inlineRoot)inlineCreated.unshift(...newest);}
   siteBHideSaving();
  }
  toast(`${complete}/${work.length}件を登録しました`);
  if(errors.length){
    alert(`登録できなかった画像があります。\n${errors.slice(0,5).join('\n')}${errors.length>5?`\nほか${errors.length-5}件`:''}`);
-   if(errors.some(x=>x.includes('PIN_REQUIRED'))){try{sessionStorage.removeItem('freca_site_b_public_pin_token');}catch(_){}location.replace('index.html?register=1');return;}
+   if(errors.some(x=>x.includes('PIN_REQUIRED'))){try{sessionStorage.removeItem('freca_site_b_public_pin_token');}catch(_){}if(inlineRoot){finishInline(true);return;}location.replace('index.html?register=1');return;}
    openUploader();
-  }else {try{sessionStorage.setItem('freca_site_b_registration_notice',`${complete}/${work.length}件を登録しました`);}catch(_){}returnToList();}
+  }else {if(inlineRoot){inlineNotice=`${complete}/${work.length}件を登録しました`;}else try{sessionStorage.setItem('freca_site_b_registration_notice',`${complete}/${work.length}件を登録しました`);}catch(_){}returnToList();}
 }
 }
 function closeEditor(){if(siteBUploadInProgress)return;const host=$('#editor-host');if(host){host._siteBNameSuggestController?.abort();host.innerHTML='';}}
@@ -645,5 +648,20 @@ function readDataURL(file){
   });
 }
 
-init();
+// Open the same registration screen inside the already PIN-authenticated gallery.
+function finishInline(pinExpired=false){
+ if(!inlineRoot||siteBUploadInProgress||siteBSaveInProgress)return;
+ closeEditor();
+ const callback=inlineClose,created=inlineCreated.slice(),notice=inlineNotice;
+ inlineRoot.remove();inlineRoot=null;inlineClose=null;inlineCreated=[];inlineNotice='';cards=[];authToken='';
+ callback?.({created,notice,pinExpired});
+}
+window.SiteBRegistration={open({cards:source,token,onClose}){
+ if(inlineRoot||siteBUploadInProgress||siteBSaveInProgress||!token||!navigator.onLine||!Array.isArray(source)||typeof onClose!=='function')return false;
+ inlineRoot=document.createElement('div');inlineRoot.id='site-b-inline-registration';
+ inlineClose=onClose;inlineCreated=[];inlineNotice='';cards=source.map(siteBDecodeCard);authToken=token;
+ document.body.appendChild(inlineRoot);
+ try{render();return true;}catch(error){closeEditor();inlineRoot.remove();inlineRoot=null;inlineClose=null;inlineCreated=[];cards=[];authToken='';throw error;}
+}};
+if(document.body.dataset.page==='edit')init();
 })();

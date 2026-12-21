@@ -2094,3 +2094,10 @@ body[data-page="view"] .freca-card.is-bulk-selected .card-picture {outline:2px s
 @media(prefers-reduced-transparency:reduce),(prefers-contrast:more) {
  body[data-page="view"] .site-b-filter-panel,body[data-page="view"] .site-b-filter-toggle {background:#fff;}
 }
+
+/* The existing registration layout is mounted without leaving the verified gallery. */
+#site-b-inline-registration {display:contents;}
+@media(max-width:699px){
+ body[data-page="edit"]:has(#upload-shade.mobile-upload-page) > #site-b-inline-registration {display:contents!important;}
+ #site-b-inline-registration:has(#upload-shade.mobile-upload-page) > .site-b-registration-base {display:none!important;}
+}

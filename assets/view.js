@@ -194,11 +194,39 @@ function closeZoom(){
 $('#close').onclick=closeZoom;zoomOverlay.onclick=e=>{if(e.target.id==='overlay')closeZoom();};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();});
 
 
-let mutationBusy=false,cardActionTrigger=null;
+let mutationBusy=false,cardActionTrigger=null,registrationActive=false;
 const editorHost=$('#editor-host');
 const onlineManagement=()=>authorized&&!offlineMode&&navigator.onLine&&!!authToken;
 $('#register-link').onclick=e=>{
- if(!onlineManagement()){e.preventDefault();S.toast('オンラインでPIN認証してから追加してください');}
+ if(!onlineManagement()){e.preventDefault();S.toast('オンラインでPIN認証してから追加してください');return;}
+ if(refreshing||mutationBusy||registrationActive){e.preventDefault();S.toast('更新処理中です。完了後に追加してください');return;}
+ if(!window.SiteBRegistration)return; // Old/offline asset fallback: use the standalone page.
+ e.preventDefault();toggleMenu(false);closeFilters();
+ const app=$('#app'),scroll=window.scrollY,oldDisplay=app.style.display;
+ const wasInstalled=document.documentElement.classList.contains('is-installed-webapp');
+ const hadApple=document.body.classList.contains('apple-design');
+ const restore=()=>{
+  registrationActive=false;document.body.dataset.page='view';
+  document.body.classList.toggle('apple-design',hadApple);
+  document.documentElement.classList.toggle('is-installed-webapp',wasInstalled);
+  app.style.display=oldDisplay;window.scrollTo({top:scroll,behavior:'instant'});
+ };
+ registrationActive=true;document.body.dataset.page='edit';document.body.classList.remove('apple-design');
+ if(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches)document.documentElement.classList.add('is-installed-webapp');
+ app.style.display='none';window.scrollTo({top:0,behavior:'instant'});
+ try{
+  const opened=window.SiteBRegistration.open({cards,token:authToken,onClose:({created,notice,pinExpired})=>{
+   restore();
+   if(pinExpired){location.replace('index.html?register=1');return;}
+   if(created.length){
+    const newest=created.map(c=>publicCard({...c,visible:true,updated_at:c.updated_at||c.created_at||new Date().toISOString()})),ids=new Set(newest.map(c=>String(c.id)));
+    cards=[...newest,...cards.filter(c=>!ids.has(String(c.id)))];lastCardsUpdated=new Date().toISOString();
+    $('#update').textContent=dateUpdate();render();queueOfflineMetadata();
+    S.toast(notice||created.length+'件を登録しました');
+   }
+  }});
+  if(!opened){restore();location.href='edit.html';}
+ }catch(error){console.warn(error);restore();location.href='edit.html';}
 };
 function closeCardAction(restore=true){
  if(mutationBusy)return;
@@ -246,7 +274,7 @@ async function mutateCard(action,card,changes){
  const err=editorHost.querySelector('.site-b-action-error');
  const error=msg=>{err.hidden=false;err.textContent=msg;};
  if(!onlineManagement()){error('オンラインでPIN認証してください');return;}
- if(refreshing||vault?.stats().busy){error('一覧またはオフラインデータを更新中です。完了後にお試しください。');return;}
+ if(refreshing||(vault?.stats().busy&&!metadataSyncing)){error('一覧またはオフラインデータを更新中です。完了後にお試しください。');return;}
  if(!cards.some(c=>String(c.id)===String(card.id))){error('カードが見つかりません。再読み込みしてください。');return;}
  mutationBusy=true;err.hidden=true;
  const controls=[...editorHost.querySelectorAll('button,input')];
@@ -260,7 +288,7 @@ async function mutateCard(action,card,changes){
   else cards=cards.map(c=>String(c.id)===String(card.id)?{...c,...changes}:c);
   lastCardsUpdated=new Date().toISOString();
   $('#update').textContent=dateUpdate();render();
-  if(vault?.stats().enabled){try{await vault.sync({cards,lastCardsUpdated},false,status);await status();}catch(e){console.warn('Offline storage:',e);}}
+  queueOfflineMetadata();
   mutationBusy=false;closeCardAction(false);
   S.toast(action==='pinDelete'?'削除しました':'保存しました');
  }catch(e){
@@ -284,7 +312,7 @@ async function deleteSelectedCards(confirmedIds){
  const err=editorHost.querySelector('.site-b-action-error');
  const error=msg=>{err.hidden=false;err.textContent=msg;};
  if(!onlineManagement()){error('オンラインでPIN認証してください');return;}
- if(refreshing||vault?.stats().busy){error('一覧またはオフラインデータを更新中です。完了後にお試しください。');return;}
+ if(refreshing||(vault?.stats().busy&&!metadataSyncing)){error('一覧またはオフラインデータを更新中です。完了後にお試しください。');return;}
  if(confirmedIds.length!==selectedCards.size||confirmedIds.some(id=>!selectedCards.has(id))){error('選択内容が変わりました。キャンセルして選択し直してください。');return;}
  const targets=cards.filter(c=>selectedCards.has(String(c.id)));
  if(!targets.length||targets.length!==selectedCards.size){error('選択したカードが見つかりません。再読み込みしてください。');return;}
@@ -303,7 +331,7 @@ async function deleteSelectedCards(confirmedIds){
   if(deleted){
    lastCardsUpdated=new Date().toISOString();
    $('#update').textContent=dateUpdate();render();
-   if(vault?.stats().enabled){try{await vault.sync({cards,lastCardsUpdated},false,status);await status();}catch(e){console.warn('Offline storage:',e);}}
+   queueOfflineMetadata();
   }
  }finally{
   mutationBusy=false;updateBulkBar();
@@ -546,20 +574,44 @@ async function openOffline(pin){
  if(!await vault.verifyPin(pin))throw Error('PINコードが違います');
  try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.getElementById('site-b-pin-screen')?.remove();document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);throw Error('保存データを開けません');}
 }
-async function loadPublicCards(token='',preloaded=null){
+// Server-confirmed edits return immediately. Serialize the optional device snapshot
+// in the background and always take the newest card list before writing.
+let metadataPending=false,metadataRunning=false,metadataSyncing=false;
+function queueOfflineMetadata(){
+ if(!vault?.stats().enabled)return;
+ metadataPending=true;
+ if(metadataRunning)return;
+ metadataRunning=true;
+ void (async()=>{
+  try{
+   while(metadataPending){
+    metadataPending=false;
+    while(vault.stats().busy)await new Promise(resolve=>setTimeout(resolve,100));
+    if(!vault.stats().enabled)continue;
+    metadataSyncing=true;
+    try{await vault.sync({cards,lastCardsUpdated},false,status);await status();}
+    finally{metadataSyncing=false;}
+   }
+  }catch(e){console.warn('Offline storage:',e);}
+  finally{metadataRunning=false;if(metadataPending)queueOfflineMetadata();}
+ })();
+}
+async function loadPublicCards(token='',preloaded=null,syncOffline=true){
  const d=preloaded||await api('public',{},token);authToken=token;authorized=true;offlineMode=false;delete document.body.dataset.offlineMode;lastRefresh=Date.now();
  applyCards(d);
+ // Manual offline saving already synchronizes the snapshot; avoid starting a competing write.
+ if(!syncOffline)return;
  // Authentication succeeds independently of optional local storage.
  void (async()=>{try{
   if(vault&&await vault.exists()){
    await vault.unlock(false);
-   if(vault.stats().enabled)await vault.sync({cards,lastCardsUpdated},false,status);
+   if(vault.stats().enabled)queueOfflineMetadata();
   }
   await status();
  }catch(e){console.warn('Offline storage:',e);}})();
 }
-async function refreshOnline(){
- if(!authorized||refreshing||mutationBusy||!navigator.onLine)return false;
+async function refreshOnline(syncOffline=true){
+ if(!authorized||refreshing||mutationBusy||registrationActive||!navigator.onLine)return false;
  refreshing=true;
  try{
   let token=authToken;
@@ -567,12 +619,12 @@ async function refreshOnline(){
   let preloaded=null;
   if(offlineMode&&reconnectPin){const result=await api('pinLogin',{pin:reconnectPin,includeCards:true});if(!result.token)return false;token=result.token;preloaded=result.publicData;try{sessionStorage.setItem(pinSessionKey,token);}catch(_){};}
   if(offlineMode&&pinEnabled&&!token)return false;
-  await loadPublicCards(token,preloaded);reconnectPin='';return true;
+  await loadPublicCards(token,preloaded,syncOffline);reconnectPin='';return true;
  }catch(e){console.warn(e);return false;}
  finally{refreshing=false;}
 
 }
-$('#offline-save').onclick=async e=>{e.preventDefault();if(!authorized||!navigator.onLine||vault?.stats().busy)return;if(!await refreshOnline())return S.toast(offlineMode?'オンライン更新には再読み込みしてPIN認証してください':'一覧の更新に失敗しました');if(!await unlockVault(true))return;await vault.sync({cards,lastCardsUpdated},true,status);void status();};
+$('#offline-save').onclick=async e=>{e.preventDefault();if(!authorized||!navigator.onLine||vault?.stats().busy)return;if(!await refreshOnline(false))return S.toast(offlineMode?'オンライン更新には再読み込みしてPIN認証してください':'一覧の更新に失敗しました');if(!await unlockVault(true))return;await vault.sync({cards,lastCardsUpdated},true,status);void status();};
 $('#offline-unlock').onclick=async e=>{e.preventDefault();if(!authorized||!await unlockVault())return;if(!offlineMode)await vault.sync({cards,lastCardsUpdated},false,status);void status();};
 $('#offline-clear').onclick=async e=>{e.preventDefault();if(!authorized||vault?.stats().busy||!confirm('端末のオフライン保存データを削除しますか？'))return;await vault.clear();if(offlineMode){location.reload();return;}render();void status();};
 let reconnectTimer;
