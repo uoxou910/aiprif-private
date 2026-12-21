@@ -173,22 +173,23 @@ function openCardActions(id,trigger){
  if(!onlineManagement()){S.toast('編集・削除にはオンラインでのPIN認証が必要です');return;}
  const card=cards.find(x=>String(x.id)===String(id));if(!card)return;
  cardActionTrigger=trigger;
- cardDialog(`<div class="row between"><h2>フレカ</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><p class="site-b-action-card-name">${esc(card.chara)}　${esc(card.code)}</p><div class="site-b-action-menu"><button type="button" class="btn" id="site-b-action-edit">編集</button><button type="button" class="btn danger" id="site-b-action-delete">削除</button></div>`,'フレカの操作');
- $('#site-b-action-edit').onclick=()=>openCardEdit(card);
- $('#site-b-action-delete').onclick=()=>openCardDelete(card);
+ openCardEdit(card);
 }
-function openCardEdit(card){
- cardDialog(`<div class="row between"><h2>フレカを編集</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><form id="site-b-action-form"><label class="field">キャラ名<input type="text" class="chara" id="site-b-action-chara" maxlength="120" value="${esc(card.chara)}"></label><label class="field">コーデ名<input type="text" class="code" id="site-b-action-code" maxlength="120" value="${esc(card.code)}"></label><div class="site-b-action-tags"><label><input type="checkbox" id="site-b-action-dark" ${card.darkened?'checked':''}>ダーク化</label><label><input type="checkbox" id="site-b-action-mikuko" ${card.mikuko?'checked':''}>ミクコ</label></div><p class="site-b-action-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="btn" data-cancel-card-action>キャンセル</button><button type="submit" class="btn primary" id="site-b-action-submit">保存</button></div></form>`,'フレカを編集');
+function openCardEdit(card,draft=card){
+ cardDialog(`<div class="row between"><h2>フレカを編集</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><form id="site-b-action-form"><label class="field">キャラ名<input type="text" class="chara" id="site-b-action-chara" maxlength="120" value="${esc(draft.chara)}"></label><label class="field">コーデ名<input type="text" class="code" id="site-b-action-code" maxlength="120" value="${esc(draft.code)}"></label><div class="site-b-action-tags"><label class="site-b-public-filter-check"><input type="checkbox" role="switch" id="site-b-action-dark" ${draft.darkened?'checked':''}>ダーク化</label><label class="site-b-public-filter-check"><input type="checkbox" role="switch" id="site-b-action-mikuko" ${draft.mikuko?'checked':''}>ミクコ</label></div><p class="site-b-action-error" role="alert" hidden></p><div class="dialog-actions site-b-edit-actions"><button type="button" class="btn danger site-b-edit-delete" id="site-b-edit-delete">削除</button><button type="button" class="btn" data-cancel-card-action>キャンセル</button><button type="submit" class="btn primary" id="site-b-action-submit">保存</button></div></form>`,'フレカを編集');
  setupSiteBInputHistory();
+ const readDraft=()=>({chara:$('#site-b-action-chara').value,code:$('#site-b-action-code').value,darkened:$('#site-b-action-dark').checked,mikuko:$('#site-b-action-mikuko').checked});
+ $('#site-b-edit-delete').onclick=()=>openCardDelete(card,readDraft());
  $('#site-b-action-form').onsubmit=e=>{
   e.preventDefault();
-  const chara=$('#site-b-action-chara').value.trim(),code=$('#site-b-action-code').value.trim(),darkened=$('#site-b-action-dark').checked,mikuko=$('#site-b-action-mikuko').checked;
+  const fields=readDraft(),chara=fields.chara.trim(),code=fields.code.trim(),darkened=fields.darkened,mikuko=fields.mikuko;
   if(card.chara===chara&&card.code===code&&!!card.darkened===darkened&&!!card.mikuko===mikuko){closeCardAction();return;}
   void mutateCard('pinUpdate',card,{chara,code,darkened,mikuko});
  };
 }
-function openCardDelete(card){
- cardDialog(`<div class="row between"><h2>フレカを削除</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><p class="site-b-action-card-name">${esc(card.chara)}　${esc(card.code)}</p><p>このフレカを削除しますか？</p><p class="site-b-action-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="btn" data-cancel-card-action>キャンセル</button><button type="button" class="btn danger" id="site-b-action-submit">削除</button></div>`,'フレカを削除');
+function openCardDelete(card,draft=card){
+ cardDialog(`<div class="row between"><h2>フレカを削除</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><p class="site-b-action-card-name">${esc(card.chara)}　${esc(card.code)}</p><p>このフレカを削除しますか？</p><p class="site-b-action-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="btn" id="site-b-delete-cancel">キャンセル</button><button type="button" class="btn danger" id="site-b-action-submit">削除</button></div>`,'フレカを削除');
+ $('#site-b-delete-cancel').onclick=()=>openCardEdit(card,draft);
  $('#site-b-action-submit').onclick=()=>void mutateCard('pinDelete',card);
 }
 async function mutateCard(action,card,changes){

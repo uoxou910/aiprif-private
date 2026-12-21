@@ -1998,12 +1998,14 @@ body[data-page="view"] .site-b-card-pencil:focus-visible {outline:2px solid #777
 body[data-page="view"] .offline-saved-check {top:35px;width:25px;height:25px;}
 body[data-page="view"] .site-b-public-action-dialog h2 {margin:0;font-size:20px;}
 body[data-page="view"] .site-b-public-action-dialog {max-height:calc(100dvh - 36px);padding-bottom:max(24px,calc(env(safe-area-inset-bottom,0px) + 12px));}
-body[data-page="view"] .site-b-action-menu {display:grid;gap:10px;margin-top:20px;}
-body[data-page="view"] .site-b-action-menu .btn {min-height:44px;}
 body[data-page="view"] .site-b-action-card-name {overflow-wrap:anywhere;color:var(--txt);}
 body[data-page="view"] .site-b-action-tags {display:flex;gap:18px;align-items:center;flex-wrap:wrap;}
 body[data-page="view"] .site-b-action-tags label {display:flex;align-items:center;gap:6px;}
-body[data-page="view"] .site-b-action-tags input {width:18px;height:18px;accent-color:#85848a;}
+body[data-page="view"] .site-b-edit-actions .site-b-edit-delete {margin-right:auto;}
+@media(max-width:379px) {
+ body[data-page="view"] .site-b-edit-actions {gap:6px;}
+ body[data-page="view"] .site-b-edit-actions .btn {padding-inline:12px;white-space:nowrap;}
+}
 body[data-page="view"] .site-b-action-error {color:#b34664;overflow-wrap:anywhere;}
 body[data-page="view"] .site-b-public-action-dialog input[type="text"] {font-size:16px;}
 body[data-page="view"] .site-b-public-action-dialog .dialog-actions .btn {min-height:44px;}
