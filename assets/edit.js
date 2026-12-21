@@ -4,8 +4,7 @@ function prepareCardFile(read,file){
  return Promise.resolve().then(()=>read(file)).then(data=>({ok:true,data}),error=>({ok:false,error}));
 }
 const C=window.SITE_D_CONFIG||{};
-let cards=[],q='',darkOnly=false,mikukoOnly=false,unnamedOnly=false,bulkSelectMode=false,selected=new Set(),bulkDarkTouched=false,
-    adminPassword=sessionStorage.getItem('freca_admin_password')||'';
+let cards=[],authToken='';try{authToken=sessionStorage.getItem('freca_site_b_public_pin_token')||'';}catch(_){};
 let siteBUploadInProgress=false;
 let siteBSaveInProgress=false;
 function siteBShowSaving(message){
@@ -51,28 +50,11 @@ const toast=m=>{
   setTimeout(()=>t.classList.remove('show'),1800);
 };
 
-async function get(action,params={}){
-  const u=new URL(C.gasUrl);
-  u.searchParams.set('action',action);
-  Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,v));
-  const r=await fetch(u.toString(),{redirect:'follow'});
-  const j=await r.json();
-  if(!j.ok)throw new Error(j.error||'API error');
-  return j;
-}
-
 async function post(action,data={}){
-  const body=new URLSearchParams({action,password:adminPassword,...data});
-  const r=await fetch(C.gasUrl,{
-    method:'POST',
-    body,
-    redirect:'follow'
-  });
-  const j=await r.json();
-  if(!j.ok)throw new Error(j.error||'API error');
-  return j;
+ const route={upload:'pinUpload',update:'pinUpdate',delete:'pinDelete'}[action];
+ if(!route)throw Error('未対応の操作です');
+ return window.SiteD.api(route,data,authToken);
 }
-
 // The original Site B GAS has no separate tag fields; keep both flags as
 // distinct invisible code suffixes, then remove them at every display boundary.
 // The preexisting darkened suffix must remain compatible with older saved cards.
@@ -113,218 +95,38 @@ function showMessage(t,m){
     '<div class="setup-warning"><b>'+esc(t)+'</b><br>'+esc(m)+'</div>';
 }
 
+function returnToList(){
+ try{sessionStorage.setItem('freca_site_b_return_from_register','1');}catch(_){}
+ location.replace('index.html');
+}
 async function init(){
-  if(!configured()){
-    showMessage(
-      '初期設定が必要です',
-      'assets/config.js の gasUrl にGASのウェブアプリURLを貼り付けてください。'
-    );
-    return;
-  }
-
-  // Keep the login screen visible while validating an existing tab session.
-  renderLogin();
-  if(adminPassword){
-    setLoginBusy(true);
-    try{
-      await post('auth');
-      await load();
-      return;
-    }catch(e){
-      sessionStorage.removeItem('freca_admin_password');
-      adminPassword='';
-      renderLogin();
-    }
-  }
-}
-
-function renderLogin(error=''){
- document.body.innerHTML=`<main class="auth-screen"><div class="login-panel"><h1>ログイン</h1><p class="note">管理パスワードを入力</p>
- ${error?`<p class="note" style="color:#b34664">${esc(error)}</p>`:''}
- <form id="login-form"><label class="field">パスワード
- <span class="password-control"><input id="password" type="password" required autocomplete="current-password">
- <button id="password-peek" type="button" class="password-peek" aria-pressed="false" aria-label="押している間パスワードを表示" title="押している間パスワードを表示"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
- </span></label><button type="submit" class="btn primary" id="login">ログイン</button></form>
- <p class="note" style="margin-top:22px"><a href="index.html">戻る</a></p></div></main>`;
- const form=$('#login-form'),input=$('#password'),peek=$('#password-peek');
- let autoTimer, lastAttempt='', observedValue=input.value;
- const cancelAuto=()=>clearTimeout(autoTimer);
- const scheduleAuto=()=>{
-  cancelAuto();
-  if(!input.value||input.value===lastAttempt||input.disabled)return;
-  autoTimer=setTimeout(()=>{
-   if(!input.isConnected||input.disabled||!input.value||input.value===lastAttempt)return;
-   lastAttempt=input.value;
-   login(true);
-  },800);
- };
- form.onsubmit=e=>{e.preventDefault();cancelAuto();lastAttempt=input.value;login();};
- input.addEventListener('input',e=>{observedValue=input.value;if(!e.isComposing)scheduleAuto();});
- input.addEventListener('change',()=>{observedValue=input.value;scheduleAuto();});
- input.addEventListener('compositionend',scheduleAuto);
- // Some password managers fill without firing input/change.
- const watcher=setInterval(()=>{
-  if(!input.isConnected){clearInterval(watcher);cancelAuto();return;}
-  if(input.value!==observedValue){observedValue=input.value;scheduleAuto();}
- },250);
- if(input.value)scheduleAuto();
- const reveal=show=>{input.type=show?'text':'password';peek.setAttribute('aria-pressed',String(show));};
- peek.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button!==0)return;e.preventDefault();reveal(true);});
- for(const ev of ['pointerup','pointercancel','pointerleave','blur'])peek.addEventListener(ev,()=>reveal(false));
- peek.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();reveal(true);}});
- peek.addEventListener('keyup',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();reveal(false);}});
-}
-function setLoginBusy(busy){
-  const button=$('#login');
-  if(!button)return;
-  button.disabled=busy;
-  button.textContent=busy?'ログイン中…':'ログイン';
-  const input=$('#password'),peek=$('#password-peek');
-  if(input)input.disabled=busy;
-  if(peek)peek.disabled=busy;
-}
-async function login(automatic=false){
-  const input=$('#password'),button=$('#login');
-  if(!input||button?.disabled)return;
-  const p=input.value;
-  if(!p)return renderLogin('パスワードを入力してください。');
-
-  setLoginBusy(true);
-  adminPassword=p;
-  try{
-    await post('auth');
-    sessionStorage.setItem('freca_admin_password',p);
-    await load();
-  }catch(e){
-    adminPassword='';
-    sessionStorage.removeItem('freca_admin_password');
-    if(automatic&&input.isConnected){
-     setLoginBusy(false);
-     let note=$('#site-b-auto-login-error');
-     if(!note){note=document.createElement('p');note.id='site-b-auto-login-error';note.className='note';note.style.color='#b34664';$('#login-form').before(note);}
-     note.textContent='ログインできませんでした。入力内容を確認してください。';
-    }else renderLogin('ログインまたは読み込みに失敗しました：'+(e.message||'再度お試しください'));
-  }
-}
-
-function logout(){
-  if(siteBUploadInProgress||siteBSaveInProgress){toast('保存処理中です。完了後にログアウトできます');return;}
-  adminPassword='';
-  sessionStorage.removeItem('freca_admin_password');
-  renderLogin();
-}
-
-async function load(){
-  // Keep the login form (and its busy label) until the card data is ready.
-  // Do not replace the entire page with the blank loading interstitial.
-  cards=((await post('adminList')).cards||[]).map(siteBDecodeCard);
+ if(!configured()){showMessage('初期設定が必要です','GAS URLが設定されていません。');return;}
+ if(!navigator.onLine){showMessage('オフラインです','フレカの登録にはインターネット接続が必要です。');return;}
+ if(!authToken){location.replace('index.html?register=1');return;}
+ document.body.innerHTML='<main class="auth-screen"><div class="login-panel"><p class="note" role="status">読み込み中…</p><a href="index.html">戻る</a></div></main>';
+ try{
+  cards=((await window.SiteD.api('public',{},authToken)).cards||[]).map(siteBDecodeCard);
   render();
+ }catch(e){
+  if(e.message==='PIN_REQUIRED'){
+   try{sessionStorage.removeItem('freca_site_b_public_pin_token');}catch(_){}
+   location.replace('index.html?register=1');
+  }else showMessage('一覧の読み込みに失敗しました',e.message||'再度お試しください');
+ }
 }
-
 function render(){
- const publicCount=cards.filter(x=>x.visible!==false).length;
- document.body.innerHTML=`<header class="app-header"><div class="title-bar"><div class="header-inner">
- <strong class="app-title">フレカ管理</strong><div class="header-actions site-b-admin-header-actions"><button type="button" class="site-b-header-bulk" id="bulk-toggle" aria-pressed="${bulkSelectMode}">${bulkSelectMode?'選択終了':'一括選択'}</button><button type="button" class="btn primary site-b-header-add" id="upload-trigger">＋ フレカを追加</button><button class="hamburger" id="menu-toggle" type="button" aria-expanded="false" aria-label="メニューを開く"><svg class="hamburger-lines" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="2"/><rect x="2" y="11" width="20" height="2"/><rect x="2" y="17" width="20" height="2"/></svg></button></div></div></div></header>
- <div class="menu-scrim" id="menu-scrim"></div><nav class="hamburger-panel" id="hamburger-panel" aria-label="管理メニュー"><a href="index.html">公開画面へ切替</a><button class="selected" id="menu-cards" type="button">フレカ管理</button><button id="logout" type="button">ログアウト</button></nav>
- <button class="drawer-close" id="drawer-close" type="button" aria-hidden="true" aria-label="メニューを閉じる">×</button>
- <div class="admin-shell"><div class="animated-content">
- <div class="section-head"><h2>フレカ一覧 <small class="note">${cards.length}件・公開${publicCount}件</small></h2></div>
- <input id="files" type="file" accept="image/*" multiple hidden>
- <div class="site-b-search-filter-row"><label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg><input id="q" type="search" placeholder="" aria-label="キャラ名・コーデ名で検索" autocomplete="off" spellcheck="false" value="${esc(q)}"></label><div class="site-b-filter-group"><label class="site-b-dark-check site-b-dark-search"><input type="checkbox" id="dark-only" ${darkOnly?'checked':''}>ダーク化</label><label class="site-b-dark-check site-b-dark-search"><input type="checkbox" id="mikuko-only" ${mikukoOnly?'checked':''} >ミクコ</label></div></div>
- <div style="display:flex;justify-content:flex-end;margin:6px 0 9px"><label class="site-b-dark-check"><input type="checkbox" id="unnamed-only" ${unnamedOnly?'checked':''}>コーデ名未設定</label></div>
- <div class="admin-card-grid" id="list"></div></div></div>
- <div class="site-b-bulkbar" id="bar" role="group" aria-label="選択フレカの一括操作"><span id="selCount" aria-live="polite">0件選択中</span><label class="site-b-bulk-dark-check"><input type="checkbox" id="bulk-dark-checkbox">ダーク化</label><button type="button" class="btn primary" id="bulk-dark-apply" disabled>反映</button><button type="button" class="btn danger" id="bulk-delete" disabled>削除</button><button type="button" class="tiny-btn" id="bulk-cancel">キャンセル</button></div>
- <div class="overlay hidden" id="adminModal"><img id="adminModalImg" alt="フレカ拡大"><button class="overlay-close" id="adminModalClose" type="button" aria-label="閉じる">×</button></div>
- <div id="editor-host"></div><div class="toast" id="toast"></div>`;
- const menu=$('#menu-toggle'),panel=$('#hamburger-panel'),scrim=$('#menu-scrim'),close=$('#drawer-close');
- const positionClose=()=>{const r=menu.getBoundingClientRect();Object.assign(close.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});};
- const toggle=open=>{
-  if(open)positionClose();
-  menu.setAttribute('aria-expanded',String(open));
-  panel.classList.toggle('is-open',open);scrim.classList.toggle('is-open',open);
-  close.classList.toggle('is-open',open);close.setAttribute('aria-hidden',String(!open));
- };
- menu.onclick=()=>toggle(!panel.classList.contains('is-open'));
- scrim.onclick=()=>toggle(false);close.onclick=()=>toggle(false);$('#menu-cards').onclick=()=>toggle(false);
- window.addEventListener('resize',()=>{if(panel.isConnected&&panel.classList.contains('is-open'))positionClose();});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'){toggle(false);closePreview();if(!closeSiteBUploadZoom())closeEditor();}});
- draw();
+ document.body.innerHTML='<main class="container site-b-registration-base"><a href="index.html" id="registration-back">＜ 戻る</a><button class="btn primary" type="button" id="upload-trigger">＋ フレカを追加</button></main><div id="editor-host"></div><div class="toast" id="toast"></div>';
+ $('#registration-back').onclick=e=>{e.preventDefault();if(!siteBUploadInProgress)returnToList();};
  $('#upload-trigger').onclick=openUploader;
- let timer;$('#q').oninput=e=>{clearTimeout(timer);const v=e.target.value;timer=setTimeout(()=>{q=v;draw();},120);};
- $('#dark-only').onchange=e=>{darkOnly=e.target.checked;draw();};
- $('#mikuko-only').onchange=e=>{mikukoOnly=e.target.checked;draw();};
- $('#unnamed-only').onchange=e=>{unnamedOnly=e.target.checked;draw();};
- $('#bulk-toggle').onclick=()=>{
-  if(siteBUploadInProgress||siteBSaveInProgress){toast('保存処理中です');return;}
-  bulkSelectMode=!bulkSelectMode;
-  selected.clear();bulkDarkTouched=false;
-  draw();
- };
- $('#bulk-cancel').onclick=()=>{bulkSelectMode=false;selected.clear();bulkDarkTouched=false;draw();};
- $('#bulk-dark-checkbox').onchange=()=>{bulkDarkTouched=true;updateBar();};
- $('#bulk-dark-apply').onclick=applySelectedDark;
- $('#bulk-delete').onclick=deleteSelected;$('#logout').onclick=logout;
- $('#adminModalClose').onclick=closePreview;$('#adminModal').onclick=e=>{if(e.target.id==='adminModal')closePreview();};
- updateBar();
+ openUploader();
 }
-function filteredCards(){
- const nq=normalizeSearchText(q);
- return cards.filter(x=>
-  (!darkOnly||x.darkened===true)&&
-  (!mikukoOnly||x.mikuko===true)&&
-  (!unnamedOnly||!String(x.code||'').trim()||String(x.code).trim()==='コーデ名未設定')&&
-  (!q||normalizeSearchText(`${x.chara} ${x.code}`).includes(nq))
- );
-}
-
-function draw(){
- const list=filteredCards(),host=$('#list');
- if(!host)return;
- const markup=(x,i)=>{
-  const visible=x.visible!==false,id=esc(x.id);
-  return `<article class="admin-card ${visible?'':'site-b-unlisted'} ${bulkSelectMode&&selected.has(String(x.id))?'site-b-card-selected':''}">
-   <div class="site-b-picture">
-    <button type="button" class="admin-image" data-preview="${id}" aria-label="${bulkSelectMode?'フレカを選択':'画像を拡大'}">
-      ${x.image_url?`<img src="${esc(siteBListThumb(x.image_url))}" alt="${esc(x.code)}" loading="${i<2?'eager':'lazy'}" decoding="async">`:'<span>画像なし</span>'}
-    </button>
-    ${bulkSelectMode?`<button type="button" class="site-b-selectbox ${selected.has(String(x.id))?'selected':''}" data-select="${id}" aria-label="${esc(x.code||'コーデ名未設定')}を選択" aria-pressed="${selected.has(String(x.id))}">${selected.has(String(x.id))?'✓':'選択'}</button>`:''}
-   </div>
-   <div class="admin-card-body">
-    <div class="admin-title"><span class="site-b-character-name">${esc(x.chara||'キャラ名未設定')}</span>${x.darkened===true?'<span class="site-b-dark-label">(ダーク化)</span>':''}</div>
-    <div class="admin-sub">${esc(x.code||'コーデ名未設定')}${visible?'':' ・ 非公開'}</div>
-    <div class="row">
-     <button type="button" class="tiny-btn" data-edit="${id}">編集</button>
-     <button type="button" class="tiny-btn" data-visibility="${id}" data-current-visible="${visible}">${visible?'非公開':'公開'}</button>
-     <button type="button" class="tiny-btn danger" data-delete="${id}">削除</button>
-    </div>
-   </div></article>`;
- };
- // Draw the first screen immediately, append the remaining cards in small batches.
- // Cancel old batches when a new search or edit changes the list.
- const generation=(host._drawGeneration||0)+1;host._drawGeneration=generation;
- const step=matchMedia('(min-width: 1100px)').matches?36:16;
- let offset=0;
- host.innerHTML=list.length?'':'<div class="placeholder-panel">フレカがありません</div>';
- const append=()=>{
-  if(!host.isConnected||host._drawGeneration!==generation)return;
-  const start=offset;offset=Math.min(list.length,start+step);
-  if(offset>start)host.insertAdjacentHTML('beforeend',list.slice(start,offset).map((x,i)=>markup(x,start+i)).join(''));
-  if(offset<list.length)requestAnimationFrame(append);
- };
- append();
- host.onclick=e=>{
-  const b=e.target.closest('[data-preview],[data-edit],[data-visibility],[data-delete],[data-select]');
-  if(!b||!host.contains(b))return;
-  if(b.hasAttribute('data-preview')){
-   if(siteBUploadInProgress||siteBSaveInProgress)return;
-   if(bulkSelectMode)toggleCardSelection(b.dataset.preview);else openPreview(b.dataset.preview);
-  }else if(b.hasAttribute('data-edit'))openEditor(b.dataset.edit);
-  else if(b.hasAttribute('data-visibility'))toggleVisibility(b.dataset.visibility,b.dataset.currentVisible==='true');
-  else if(b.hasAttribute('data-delete'))deleteOne(b.dataset.delete);
-  else if(b.hasAttribute('data-select'))toggleCardSelection(b.dataset.select);
- };
- updateBar();
-}
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||siteBUploadInProgress)return;
+ if(closeSiteBUploadZoom())return;
+ const duplicates=$('#site-b-duplicates-modal');
+ if(duplicates&&!duplicates.classList.contains('hidden')){$('#site-b-duplicates-close').click();return;}
+ $('#upload-close')?.click();
+});
 function closeSiteBUploadZoom(){
  const zoom=document.querySelector('#site-b-upload-zoom');
  if(!zoom || zoom.classList.contains('hidden'))return false;
@@ -548,7 +350,7 @@ function openUploader(){
  const release=()=>{entries.forEach(revoke);entries.length=0;};
  const dismiss=()=>{
   if(submitting)return;
-  closed=true;release();closeEditor();
+  closed=true;release();closeEditor();returnToList();
  };
  const ensureFflate=()=>{
   if(window.fflate?.unzipSync)return Promise.resolve(window.fflate);
@@ -823,120 +625,17 @@ function openUploader(){
   siteBUploadInProgress=false;
   // The GAS already returned the saved cards; avoid an extra adminList request.
   if(created.length)cards.unshift(...created.reverse());
-  try{if($('#list'))render();}catch(e){console.error(e);}
   siteBHideSaving();
  }
  toast(`${complete}/${work.length}件を登録しました`);
- if(errors.length)alert(`登録できなかった画像があります。\n${errors.slice(0,5).join('\n')}${errors.length>5?`\nほか${errors.length-5}件`:''}`);
+ if(errors.length){
+   alert(`登録できなかった画像があります。\n${errors.slice(0,5).join('\n')}${errors.length>5?`\nほか${errors.length-5}件`:''}`);
+   if(errors.some(x=>x.includes('PIN_REQUIRED'))){try{sessionStorage.removeItem('freca_site_b_public_pin_token');}catch(_){}location.replace('index.html?register=1');return;}
+   openUploader();
+  }else {try{sessionStorage.setItem('freca_site_b_registration_notice',`${complete}/${work.length}件を登録しました`);}catch(_){}returnToList();}
 }
-}
-function openEditor(id){
- if(siteBUploadInProgress||siteBSaveInProgress){toast('保存処理中です');return;}
- const x=cards.find(v=>String(v.id)===String(id));if(!x)return;
- $('#editor-host').innerHTML=`<div class="dialog-shade" id="edit-shade"><section class="dialog" role="dialog" aria-modal="true" aria-label="フレカを編集">
- <div class="row between site-b-edit-header"><h2>フレカを編集</h2><div class="site-b-edit-header-right"><label class="site-b-dark-check"><input id="edit-darkened" type="checkbox" ${x.darkened?'checked':''}>ダーク化</label><label class="site-b-dark-check"><input id="edit-mikuko" type="checkbox" ${x.mikuko?'checked':''}>ミクコ</label><button type="button" class="tiny-btn" id="edit-close">×</button></div></div>
- <label class="field">キャラ名<input type="text" class="chara" data-id="${esc(id)}" value="${esc(x.chara||'')}" placeholder="キャラ名" maxlength="120"></label>
- <label class="field">コーデ名<input type="text" class="code" data-id="${esc(id)}" value="${esc(x.code||'')}" placeholder="コーデ名" maxlength="120"></label>
- <div class="dialog-actions"><button type="button" class="btn" id="edit-cancel">キャンセル</button><button type="button" class="btn primary" id="edit-save">保存</button></div>
- </section></div>`;
- $('#edit-close').onclick=closeEditor;$('#edit-cancel').onclick=closeEditor;
- $('#edit-shade').onclick=e=>{if(e.target.id==='edit-shade')closeEditor();};
- $('#edit-save').onclick=()=>saveCard(id);
- setupSiteBInputHistory();
 }
 function closeEditor(){if(siteBUploadInProgress)return;const host=$('#editor-host');if(host){host._siteBNameSuggestController?.abort();host.innerHTML='';}}
-function openPreview(id){
- const x=cards.find(v=>String(v.id)===String(id));if(!x?.image_url)return;
- $('#adminModalImg').src=x.image_url;$('#adminModal').classList.remove('hidden');
-}
-function closePreview(){
- const modal=$('#adminModal');if(!modal)return;
- modal.classList.add('hidden');const img=$('#adminModalImg');if(img)img.removeAttribute('src');
-}
-async function toggleVisibility(id,currentVisible){
-  const next=!currentVisible;
-  const x=cards.find(x=>String(x.id)===String(id));
-  if(!x)return;
-
-  try{
-    await post('visibility',{
-      id,
-      visible:String(next)
-    });
-
-    x.visible=next;
-    draw();
-    toast(next?'公開しました':'非表示にしました');
-  }catch(e){
-    alert('表示状態の変更に失敗しました：'+e.message);
-  }
-}
-
-async function saveCard(id){
- if(siteBUploadInProgress||siteBSaveInProgress){toast('ほかの保存処理が完了してから操作してください');return;}
- const chara=document.querySelector('.chara[data-id="'+id+'"]')?.value.trim()||'';
- const code=document.querySelector('.code[data-id="'+id+'"]')?.value.trim()||'';
- const darkened=$('#edit-darkened')?.checked||false;
- const mikuko=$('#edit-mikuko')?.checked||false;
- const original=cards.find(x=>String(x.id)===String(id));
- if(!original)return;
- if(original.chara===chara&&original.code===code&&Boolean(original.darkened)===darkened&&Boolean(original.mikuko)===mikuko){closeEditor();return;}
-
- siteBSaveInProgress=true;
- // Start the request, then close immediately; report success only after GAS confirms.
- const saving=post('update',{id,chara,code:siteBEncodeCode(code,darkened,mikuko)});
- closeEditor();
- siteBShowSaving('フレカを保存中… このページを閉じないでください');
- try{
-  await saving;
-  const card=cards.find(x=>String(x.id)===String(id));
-  if(card){
-   card.chara=chara;
-   card.code=code;
-   card.darkened=darkened;
-   card.mikuko=mikuko;
-   if($('#list')){
-    // Avoid rebuilding every image when only a label changed.
-    const button=[...document.querySelectorAll('#list [data-edit]')].find(b=>b.dataset.edit===String(id));
-    const row=button?.closest('.admin-card');
-    if(!q&&!darkOnly&&!mikukoOnly&&!unnamedOnly&&row){
-     const title=row.querySelector('.admin-title'),subtitle=row.querySelector('.admin-sub');
-     if(title){
-      const name=document.createElement('span');
-      name.className='site-b-character-name';
-      name.textContent=card.chara||'キャラ名未設定';
-      title.replaceChildren(name);
-      if(card.darkened===true){
-       const label=document.createElement('span');
-       label.className='site-b-dark-label';
-       label.textContent='(ダーク化)';
-       title.append(label);
-      }
-     }
-     if(subtitle)subtitle.textContent=(card.code||'コーデ名未設定')+(card.visible===false?' ・ 非公開':'');
-    }else draw();
-   }
-  }
-  toast('保存しました');
- }catch(e){
-  // The saved data is not changed locally on failure.
-  if($('#list')&&!$('#edit-shade')&&!$('#upload-shade')){
-   siteBSaveInProgress=false;
-   openEditor(id);
-   const c=document.querySelector('.chara[data-id="'+id+'"]');
-   const n=document.querySelector('.code[data-id="'+id+'"]');
-   if(c)c.value=chara;
-   if(n)n.value=code;
-   const dark=$('#edit-darkened');if(dark)dark.checked=darkened;
-   const miku=$('#edit-mikuko');if(miku)miku.checked=mikuko;
-  }
-  alert('保存に失敗しました。入力内容は編集欄に残しています：'+e.message);
- }finally{
-  siteBSaveInProgress=false;
-  siteBHideSaving();
- }
-}
-
 function readDataURL(file){
   return new Promise((res,rej)=>{
     const r=new FileReader();
@@ -946,128 +645,5 @@ function readDataURL(file){
   });
 }
 
-async function addFiles(files){
-  const list=[...files];
-  if(!list.length)return;
-
-  let completed=0;
-  for(const file of list){
-    try{
-      toast(`アップロード中… ${completed+1}/${list.length}`);
-      const dataUrl=await readDataURL(file);
-
-      // PNG・解像度・画質はそのまま。余計な画像変換処理はしません。
-      const j=await post('upload',{
-        filename:file.name,
-        mimeType:file.type||'image/png',
-        data:dataUrl
-      });
-
-      cards.unshift(j.card);
-      completed++;
-    }catch(e){
-      alert('アップロードに失敗しました：'+e.message);
-    }
-  }
-
-  // 全件アップロード後に一度だけ管理画面を描画します。
-  render();
-  toast(completed===list.length?'追加しました':`${completed}/${list.length}件追加しました`);
-}
-
-function toggleCardSelection(id){
- if(!bulkSelectMode||siteBUploadInProgress||siteBSaveInProgress)return;
- const key=String(id);
- if(selected.has(key))selected.delete(key);else selected.add(key);
- bulkDarkTouched=false;
- draw();
-}
-async function applySelectedDark(){
- if(siteBUploadInProgress||siteBSaveInProgress)return;
- const target=$('#bulk-dark-checkbox');
- if(!selected.size||!bulkDarkTouched||!target)return;
- const desired=target.checked;
- const work=cards.filter(card=>selected.has(String(card.id))&&Boolean(card.darkened)!==desired);
- if(!work.length){bulkDarkTouched=false;updateBar();toast('変更するフレカはありません');return;}
- siteBSaveInProgress=true;
- const errors=[];
- try{
-  for(let i=0;i<work.length;i++){
-   const card=work[i];
-   siteBShowSaving(`ダーク化を一括変更中… ${i+1}/${work.length}件。このページを閉じないでください`);
-   try{
-    await post('update',{id:card.id,chara:card.chara,code:siteBEncodeCode(card.code,desired,card.mikuko)});
-    card.darkened=desired;
-   }catch(e){errors.push(`${card.chara} / ${card.code}：${e.message}`);}
-  }
- }finally{
-  siteBSaveInProgress=false;
-  siteBHideSaving();
-  bulkDarkTouched=false;
-  if(!errors.length){bulkSelectMode=false;selected.clear();}
-  draw();
- }
- if(errors.length)alert(`ダーク化を変更できなかったフレカが${errors.length}件あります。\n${errors.slice(0,5).join('\n')}`);
- else toast(`${work.length}件のダーク化を${desired?'設定':'解除'}しました`);
-}
-async function deleteOne(id){
- if(siteBUploadInProgress||siteBSaveInProgress){toast('保存処理中です');return;}
- if(confirm('このカードを削除しますか？'))await remove([String(id)]);
-}
-async function deleteSelected(){
- if(siteBUploadInProgress||siteBSaveInProgress)return;
- if(selected.size&&confirm(`選択した${selected.size}件を削除しますか？`))await remove([...selected]);
-}
-async function remove(ids){
- if(siteBUploadInProgress||siteBSaveInProgress){toast('保存処理中です');return;}
- const work=[...new Set(ids.map(String))];
- if(!work.length)return;
- siteBSaveInProgress=true;
- const succeeded=[],errors=[];
- try{
-  for(let i=0;i<work.length;i++){
-   const id=work[i];
-   siteBShowSaving(`フレカを削除中… ${i+1}/${work.length}件。このページを閉じないでください`);
-   try{
-    await post('delete',{id});
-    succeeded.push(id);
-   }catch(e){errors.push(`${id}：${e.message}`);}
-  }
- }finally{
-  siteBSaveInProgress=false;
-  siteBHideSaving();
-  if(succeeded.length){
-   const removed=new Set(succeeded);
-   cards=cards.filter(card=>!removed.has(String(card.id)));
-   for(const id of succeeded)selected.delete(id);
-  }
-  if(!errors.length){bulkSelectMode=false;selected.clear();}
-  bulkDarkTouched=false;
-  render();
- }
- if(succeeded.length)toast(`${succeeded.length}件を削除しました`);
- if(errors.length)alert(`${errors.length}件を削除できませんでした。\n${errors.slice(0,5).join('\n')}`);
-}
-function updateBar(){
- const bar=$('#bar');if(!bar)return;
- const chosen=cards.filter(card=>selected.has(String(card.id)));
- const checkbox=$('#bulk-dark-checkbox'),apply=$('#bulk-dark-apply'),del=$('#bulk-delete');
- bar.classList.toggle('show',bulkSelectMode);
- $('#selCount').textContent=chosen.length+'件選択中';
- const allDark=chosen.length>0&&chosen.every(card=>card.darkened===true);
- if(!bulkDarkTouched){
-  checkbox.checked=allDark;
-  checkbox.indeterminate=!allDark&&chosen.some(card=>card.darkened===true);
- }
- checkbox.disabled=!chosen.length||siteBUploadInProgress||siteBSaveInProgress;
- apply.disabled=!chosen.length||!bulkDarkTouched||siteBUploadInProgress||siteBSaveInProgress;
- del.disabled=!chosen.length||siteBUploadInProgress||siteBSaveInProgress;
- const toggle=$('#bulk-toggle');
- if(toggle){
-  toggle.textContent=bulkSelectMode?'選択終了':'一括選択';
-  toggle.classList.toggle('is-active',bulkSelectMode);
-  toggle.setAttribute('aria-pressed',String(bulkSelectMode));
- }
-}
 init();
 })();

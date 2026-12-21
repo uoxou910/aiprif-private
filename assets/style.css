@@ -1986,3 +1986,59 @@ body[data-page="view"].apple-design #full-image {transform-origin:center center;
   top:max(64px,calc(env(safe-area-inset-top,0px) + 12px));
  }
 }
+
+/* B: management directly on the PIN-protected card list. */
+body[data-page="view"] .card-picture .site-b-card-pencil {
+ position:absolute;top:6px;right:6px;z-index:3;width:25px;height:25px;
+ display:grid;place-items:center;border:0;padding:0;border-radius:5px;background:#fff;color:#85848a;
+ box-shadow:0 1px 4px rgba(0,0,0,.13);cursor:pointer;touch-action:manipulation;
+}
+body[data-page="view"] .site-b-card-pencil svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;}
+body[data-page="view"] .site-b-card-pencil:focus-visible {outline:2px solid #77717f;outline-offset:2px;}
+body[data-page="view"] .offline-saved-check {top:35px;width:25px;height:25px;}
+body[data-page="view"] .site-b-public-action-dialog h2 {margin:0;font-size:20px;}
+body[data-page="view"] .site-b-public-action-dialog {max-height:calc(100dvh - 36px);padding-bottom:max(24px,calc(env(safe-area-inset-bottom,0px) + 12px));}
+body[data-page="view"] .site-b-action-menu {display:grid;gap:10px;margin-top:20px;}
+body[data-page="view"] .site-b-action-menu .btn {min-height:44px;}
+body[data-page="view"] .site-b-action-card-name {overflow-wrap:anywhere;color:var(--txt);}
+body[data-page="view"] .site-b-action-tags {display:flex;gap:18px;align-items:center;flex-wrap:wrap;}
+body[data-page="view"] .site-b-action-tags label {display:flex;align-items:center;gap:6px;}
+body[data-page="view"] .site-b-action-tags input {width:18px;height:18px;accent-color:#85848a;}
+body[data-page="view"] .site-b-action-error {color:#b34664;overflow-wrap:anywhere;}
+body[data-page="view"] .site-b-public-action-dialog input[type="text"] {font-size:16px;}
+body[data-page="view"] .site-b-public-action-dialog .dialog-actions .btn {min-height:44px;}
+body[data-page="edit"] .site-b-registration-base {display:flex;align-items:center;justify-content:space-between;padding-top:24px;}
+
+body[data-page="view"] .site-b-name-popup {
+  position:fixed;
+  z-index:95;
+  display:block;
+  box-sizing:border-box;
+  padding:5px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border:1px solid #e4e0e9;
+  border-radius:11px;
+  background:#fff;
+  box-shadow:0 10px 28px rgba(35,29,42,.17);
+}
+body[data-page="view"] .site-b-name-popup[hidden] {display:none!important;}
+body[data-page="view"] .site-b-name-option {
+  display:block;
+  width:100%;
+  padding:10px 12px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  color:#302a35;
+  font-size:14px;
+  line-height:1.5;
+  text-align:left;
+  overflow-wrap:anywhere;
+  cursor:pointer;
+}
+body[data-page="view"] .site-b-name-option:hover,
+body[data-page="view"] .site-b-name-option.is-active {
+  background:#f0edf5;
+}
+body[data-page="view"] .site-b-name-option {font-size:16px;}

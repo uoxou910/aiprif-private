@@ -9,7 +9,7 @@
  *   function doPost(e) -> function siteBOriginalDoPost(e)
  *
  * This file supplies replacement doGet/doPost functions.
- * Admin POST actions are delegated unchanged to siteBOriginalDoPost.
+ * PIN-authenticated management actions use the existing card functions.
  * ALL GET requests are denied to prevent bypassing the PIN.
  * PIN public list is fetched from the original list handler server-side.
  *
@@ -32,11 +32,18 @@ function siteBPinProperty_() {
 
 function siteBPinIssue_(submitted,includeCards) {
   const actual=siteBPinProperty_();
-  if(String(submitted==null?'':submitted)!==actual)
+  const cache=CacheService.getScriptCache();
+  const rateKey='site_b_pin_failures_v2';
+  if(Number(cache.get(rateKey)||'0')>=8)return siteBPinJson_({ok:false,error:'認証試行が多すぎます。2分後にお試しください'});
+  if(String(submitted==null?'':submitted)!==actual){
+    const lock=LockService.getScriptLock();
+    if(!lock.tryLock(3000))return siteBPinJson_({ok:false,error:'少し待ってから再試行してください'});
+    try{const count=Number(cache.get(rateKey)||'0');if(count<8)cache.put(rateKey,String(count+1),120);}finally{lock.releaseLock();}
     return siteBPinJson_({ok:false,error:'PINコードが違います'});
+  }
   const token=Utilities.getUuid().replace(/-/g,'')+
               Utilities.getUuid().replace(/-/g,'');
-  CacheService.getScriptCache().put('site_b_pin_'+token,'1',SITE_B_PUBLIC_TOKEN_SECONDS);
+  CacheService.getScriptCache().put('site_b_pin_'+token,'manage',SITE_B_PUBLIC_TOKEN_SECONDS);
   const result={ok:true,token,expiresIn:SITE_B_PUBLIC_TOKEN_SECONDS};
   // Only a verified PIN may receive the card list. Keep old clients compatible.
   if(includeCards) {
@@ -54,22 +61,19 @@ function siteBPinIssue_(submitted,includeCards) {
   return siteBPinJson_(result);
 }
 
-function siteBPinAuthorize_(token) {
+function siteBPinAuthorize_(token,management=false) {
   if(typeof token!=='string'||!/^[a-f0-9]{64}$/i.test(token))return false;
   const cache=CacheService.getScriptCache();
   const key='site_b_pin_'+token;
-  if(cache.get(key)!=='1')return false;
-  cache.put(key,'1',SITE_B_PUBLIC_TOKEN_SECONDS);
+  const grant=cache.get(key);
+  if(grant!=='manage'&&(management||grant!=='1'))return false;
+  cache.put(key,grant,SITE_B_PUBLIC_TOKEN_SECONDS);
   return true;
 }
 
 function siteBPinPublicList_() {
-  return siteBOriginalDoGet({
-    parameter:{action:'list'},
-    parameters:{action:['list']},
-    queryString:'action=list',
-    contentLength:-1
-  });
+  // The PIN-protected collection now includes previously hidden cards; preserve sheet values for rollback.
+  return siteBPinJson_({ok:true,cards:listCards_(true).map(card=>({...card,visible:true}))});
 }
 
 function doGet(e) {
@@ -91,7 +95,24 @@ function doPost(e) {
       // There is no public GET route to reach it.
       return siteBPinPublicList_();
     }
-    // Leave admin auth, upload, update, visibility and deletion untouched.
+    if(['pinUpload','pinUpdate','pinDelete'].includes(action)){
+      if(!siteBPinAuthorize_(params.token,true))return siteBPinJson_({ok:false,error:'PIN_REQUIRED'});
+      const lock=LockService.getScriptLock();
+      if(!lock.tryLock(10000))return siteBPinJson_({ok:false,error:'保存処理中です。少し待って再試行してください'});
+      try{
+        if(action==='pinUpload')return siteBPinJson_({ok:true,card:upload_(params)});
+        if(!params.id)throw new Error('カードIDがありません');
+        if(action==='pinUpdate'){update_(params);return siteBPinJson_({ok:true});}
+        delete_(params.id);return siteBPinJson_({ok:true});
+      }finally{lock.releaseLock();}
+    }
+    if(action==='visibility')return siteBPinJson_({ok:false,error:'公開設定は廃止されました'});
+    // Compatibility for the existing external password-based registration tool.
+    if(['upload','update','delete'].includes(action)){
+      const lock=LockService.getScriptLock();
+      if(!lock.tryLock(10000))return siteBPinJson_({ok:false,error:'保存処理中です。少し待って再試行してください'});
+      try{return siteBOriginalDoPost(e);}finally{lock.releaseLock();}
+    }
     return siteBOriginalDoPost(e);
   }catch(error) {
     return siteBPinJson_({ok:false,error:String(error&&error.message||error)});

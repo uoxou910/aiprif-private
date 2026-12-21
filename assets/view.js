@@ -37,7 +37,7 @@ function dateUpdate(){
  const d=new Date(Math.max(...timestamps));
  return `更新:${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`;
 }
-$('#app').innerHTML=`<header class="app-header"><div class="title-bar"><div class="header-inner"><div class="app-title">${esc(window.SITE_D_CONFIG.appName)}</div><div class="view-header-actions"><span class="header-date" id="update"></span><button class="hamburger" id="menu-toggle" type="button" aria-label="メニューを開く" aria-expanded="false"><svg class="hamburger-lines" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="5" width="20" height="2"/><rect x="2" y="11" width="20" height="2"/><rect x="2" y="17" width="20" height="2"/></svg></button></div></div></div></header><div class="menu-scrim" id="menu-scrim"></div><nav class="hamburger-panel" id="hamburger-panel" aria-label="メニュー"><a href="edit.html">管理画面へ切替</a><a href="./?refresh=1" data-freca-refresh>再読み込み</a><a href="#" id="offline-save">オフライン保存</a><a href="#" id="offline-unlock" hidden style="display:none">保存済みデータを開く</a><a href="#" id="offline-clear" hidden style="display:none">保存データを削除</a><div id="offline-status" role="status" style="padding:8px 16px;font-size:12px;color:#736e7a"></div><div class="freca-build" style="margin-top:auto;padding:12px 16px 0;color:#99939f;font-size:10px;line-height:1.4;font-weight:400;text-align:left">Build ${document.querySelector('meta[name="freca-release"]')?.content||'不明'}</div></nav><button class="drawer-close" id="drawer-close" type="button" aria-label="メニューを閉じる" aria-hidden="true">×</button><div class="container search-dock"><div class="site-b-public-search-row"><label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg><input id="query" type="search" placeholder="" aria-label="キャラ名・コーデ名で検索" autocomplete="off" spellcheck="false"></label><div class="site-b-filter-group"><label class="site-b-public-filter-check"><input type="checkbox" id="public-dark-only">ダーク化</label><label class="site-b-public-filter-check"><input type="checkbox" id="public-mikuko-only">ミクコ</label></div></div></div><main class="container"><div class="card-grid animated-grid" id="grid"></div><div class="infinite-loader" id="infinite-loader" role="status" aria-live="polite" hidden><span class="infinite-loader-dot" aria-hidden="true"></span>続きを表示中…</div></main><div class="overlay hidden" id="overlay"><img id="full-image" alt="フレカ拡大"><button class="overlay-close" id="close" aria-label="閉じる">×</button></div>`;
+$('#app').innerHTML=`<header class="app-header"><div class="title-bar"><div class="header-inner"><div class="app-title">${esc(window.SITE_D_CONFIG.appName)}</div><div class="view-header-actions"><span class="header-date" id="update"></span><button class="hamburger" id="menu-toggle" type="button" aria-label="メニューを開く" aria-expanded="false"><svg class="hamburger-lines" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2" y="5" width="20" height="2"/><rect x="2" y="11" width="20" height="2"/><rect x="2" y="17" width="20" height="2"/></svg></button></div></div></div></header><div class="menu-scrim" id="menu-scrim"></div><nav class="hamburger-panel" id="hamburger-panel" aria-label="メニュー"><a href="edit.html" id="register-link">フレカを追加</a><a href="./?refresh=1" data-freca-refresh>再読み込み</a><a href="#" id="offline-save">オフライン保存</a><a href="#" id="offline-unlock" hidden style="display:none">保存済みデータを開く</a><a href="#" id="offline-clear" hidden style="display:none">保存データを削除</a><div id="offline-status" role="status" style="padding:8px 16px;font-size:12px;color:#736e7a"></div><div class="freca-build" style="margin-top:auto;padding:12px 16px 0;color:#99939f;font-size:10px;line-height:1.4;font-weight:400;text-align:left">Build ${document.querySelector('meta[name="freca-release"]')?.content||'不明'}</div></nav><button class="drawer-close" id="drawer-close" type="button" aria-label="メニューを閉じる" aria-hidden="true">×</button><div class="container search-dock"><div class="site-b-public-search-row"><label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 5 5"/></svg><input id="query" type="search" placeholder="" aria-label="キャラ名・コーデ名で検索" autocomplete="off" spellcheck="false"></label><div class="site-b-filter-group"><label class="site-b-public-filter-check"><input type="checkbox" id="public-dark-only">ダーク化</label><label class="site-b-public-filter-check"><input type="checkbox" id="public-mikuko-only">ミクコ</label></div></div></div><main class="container"><div class="card-grid animated-grid" id="grid"></div><div class="infinite-loader" id="infinite-loader" role="status" aria-live="polite" hidden><span class="infinite-loader-dot" aria-hidden="true"></span>続きを表示中…</div></main><div class="overlay hidden" id="overlay"><img id="full-image" alt="フレカ拡大"><button class="overlay-close" id="close" aria-label="閉じる">×</button></div><div id="editor-host"></div>`;
 const menuBtn=$('#menu-toggle'),menuPanel=$('#hamburger-panel'),menuScrim=$('#menu-scrim');
 const drawerClose=$('#drawer-close');
 function positionClose(){const r=menuBtn.getBoundingClientRect();Object.assign(drawerClose.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'});}
@@ -60,7 +60,7 @@ let filteredCards=[],renderedCount=0;
 const batchSize=()=>wideGrid.matches?24:12;
 function cardMarkup(x,i,offset){
  const saved=vault?.isSaved(x),src=offlineMode||saved?"":siteBListThumb(x.image_url);
- return `<article class="freca-card" data-id="${esc(x.id)}" style="--stagger:${Math.min(i,9)*32}ms"><div class="card-picture" data-id="${esc(x.id)}">${(offset+i)<2&&src?`<img src="${esc(src)}" alt="${esc(x.code)}" loading="eager" fetchpriority="high" decoding="async">`:cardImage(src,x.code)}<span class="offline-saved-check"${saved?'':' hidden'} aria-label="オフライン保存済み"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span></div><div class="card-detail"><div class="card-chara"><span class="site-b-character-name">${esc(x.chara)}</span>${x.darkened===true?'<span class="site-b-dark-label">(ダーク化)</span>':''}</div><div class="card-code">${esc(x.code)}</div></div></article>`;
+ return `<article class="freca-card" data-id="${esc(x.id)}" style="--stagger:${Math.min(i,9)*32}ms"><div class="card-picture" data-id="${esc(x.id)}">${(offset+i)<2&&src?`<img src="${esc(src)}" alt="${esc(x.code)}" loading="eager" fetchpriority="high" decoding="async">`:cardImage(src,x.code)}<button type="button" class="site-b-card-pencil" data-card-actions="${esc(x.id)}" aria-label="${esc(x.chara+' '+x.code)}の編集・削除"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10.5-.7 3.2 3.2-.7 7.3-7.3-2.5-2.5zM9.6 3.9l2.5 2.5"/></svg></button><span class="offline-saved-check"${saved?'':' hidden'} aria-label="オフライン保存済み"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span></div><div class="card-detail"><div class="card-chara"><span class="site-b-character-name">${esc(x.chara)}</span>${x.darkened===true?'<span class="site-b-dark-label">(ダーク化)</span>':''}</div><div class="card-code">${esc(x.code)}</div></div></article>`;
 }
 function maybeLoadNext(){
  if(renderedCount>=filteredCards.length)return;
@@ -101,6 +101,8 @@ wideGrid.addEventListener('change',()=>{
  if(renderedCount<filteredCards.length&&renderedCount%batchSize())appendNextBatch();
 });
 grid.addEventListener('click',async event=>{
+ const pencil=event.target.closest('[data-card-actions]');
+ if(pencil&&grid.contains(pencil)){event.stopPropagation();openCardActions(pencil.dataset.cardActions,pencil);return;}
  const picture=event.target.closest('.card-picture');
  if(!picture||!grid.contains(picture))return;
  const card=cards.find(x=>String(x.id)===picture.dataset.id);
@@ -141,6 +143,280 @@ function closeZoom(){
  zoomMotion.finished.then(finish,()=>{});
 }
 $('#close').onclick=closeZoom;zoomOverlay.onclick=e=>{if(e.target.id==='overlay')closeZoom();};document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom();});
+
+
+let mutationBusy=false,cardActionTrigger=null;
+const editorHost=$('#editor-host');
+const onlineManagement=()=>authorized&&!offlineMode&&navigator.onLine&&!!authToken;
+$('#register-link').onclick=e=>{
+ if(!onlineManagement()){e.preventDefault();S.toast('オンラインでPIN認証してから追加してください');}
+};
+function closeCardAction(restore=true){
+ if(mutationBusy)return;
+ editorHost._siteBNameSuggestController?.abort();
+ editorHost.innerHTML='';
+ if(restore&&cardActionTrigger?.isConnected)cardActionTrigger.focus({preventScroll:true});
+ cardActionTrigger=null;
+}
+function cardDialog(contents,label){
+ editorHost._siteBNameSuggestController?.abort();
+ editorHost.innerHTML=`<div class="dialog-shade site-b-public-action-shade"><section class="dialog site-b-public-action-dialog" role="dialog" aria-modal="true" aria-label="${esc(label)}">${contents}</section></div>`;
+ const shade=editorHost.firstElementChild;
+ shade.onclick=e=>{if(e.target===shade)closeCardAction();};
+ editorHost.querySelectorAll('[data-cancel-card-action]').forEach(b=>b.onclick=()=>closeCardAction());
+ editorHost.querySelector('button')?.focus({preventScroll:true});
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&editorHost.firstElementChild)closeCardAction();});
+window.addEventListener('beforeunload',e=>{if(mutationBusy){e.preventDefault();e.returnValue='';}});
+function openCardActions(id,trigger){
+ if(mutationBusy)return;
+ if(!onlineManagement()){S.toast('編集・削除にはオンラインでのPIN認証が必要です');return;}
+ const card=cards.find(x=>String(x.id)===String(id));if(!card)return;
+ cardActionTrigger=trigger;
+ cardDialog(`<div class="row between"><h2>フレカ</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><p class="site-b-action-card-name">${esc(card.chara)}　${esc(card.code)}</p><div class="site-b-action-menu"><button type="button" class="btn" id="site-b-action-edit">編集</button><button type="button" class="btn danger" id="site-b-action-delete">削除</button></div>`,'フレカの操作');
+ $('#site-b-action-edit').onclick=()=>openCardEdit(card);
+ $('#site-b-action-delete').onclick=()=>openCardDelete(card);
+}
+function openCardEdit(card){
+ cardDialog(`<div class="row between"><h2>フレカを編集</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><form id="site-b-action-form"><label class="field">キャラ名<input type="text" class="chara" id="site-b-action-chara" maxlength="120" value="${esc(card.chara)}"></label><label class="field">コーデ名<input type="text" class="code" id="site-b-action-code" maxlength="120" value="${esc(card.code)}"></label><div class="site-b-action-tags"><label><input type="checkbox" id="site-b-action-dark" ${card.darkened?'checked':''}>ダーク化</label><label><input type="checkbox" id="site-b-action-mikuko" ${card.mikuko?'checked':''}>ミクコ</label></div><p class="site-b-action-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="btn" data-cancel-card-action>キャンセル</button><button type="submit" class="btn primary" id="site-b-action-submit">保存</button></div></form>`,'フレカを編集');
+ setupSiteBInputHistory();
+ $('#site-b-action-form').onsubmit=e=>{
+  e.preventDefault();
+  const chara=$('#site-b-action-chara').value.trim(),code=$('#site-b-action-code').value.trim(),darkened=$('#site-b-action-dark').checked,mikuko=$('#site-b-action-mikuko').checked;
+  if(card.chara===chara&&card.code===code&&!!card.darkened===darkened&&!!card.mikuko===mikuko){closeCardAction();return;}
+  void mutateCard('pinUpdate',card,{chara,code,darkened,mikuko});
+ };
+}
+function openCardDelete(card){
+ cardDialog(`<div class="row between"><h2>フレカを削除</h2><button type="button" class="dialog-x" data-cancel-card-action aria-label="閉じる">×</button></div><p class="site-b-action-card-name">${esc(card.chara)}　${esc(card.code)}</p><p>このフレカを削除しますか？</p><p class="site-b-action-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="btn" data-cancel-card-action>キャンセル</button><button type="button" class="btn danger" id="site-b-action-submit">削除</button></div>`,'フレカを削除');
+ $('#site-b-action-submit').onclick=()=>void mutateCard('pinDelete',card);
+}
+async function mutateCard(action,card,changes){
+ if(mutationBusy)return;
+ const err=editorHost.querySelector('.site-b-action-error');
+ const error=msg=>{err.hidden=false;err.textContent=msg;};
+ if(!onlineManagement()){error('オンラインでPIN認証してください');return;}
+ if(refreshing||vault?.stats().busy){error('一覧またはオフラインデータを更新中です。完了後にお試しください。');return;}
+ if(!cards.some(c=>String(c.id)===String(card.id))){error('カードが見つかりません。再読み込みしてください。');return;}
+ mutationBusy=true;err.hidden=true;
+ const controls=[...editorHost.querySelectorAll('button,input')];
+ const submit=$('#site-b-action-submit'),label=submit.textContent;
+ for(const control of controls)control.disabled=true;
+ submit.textContent=action==='pinDelete'?'削除中…':'保存中…';
+ try{
+  const payload=changes?{id:card.id,chara:changes.chara,code:publicCard({code:changes.code}).code+(changes.darkened?DARK_CODE_MARK:'')+(changes.mikuko?MIKUKO_CODE_MARK:'')}:{id:card.id};
+  await api(action,payload,authToken);
+  if(action==='pinDelete')cards=cards.filter(c=>String(c.id)!==String(card.id));
+  else cards=cards.map(c=>String(c.id)===String(card.id)?{...c,...changes}:c);
+  lastCardsUpdated=new Date().toISOString();
+  $('#update').textContent=dateUpdate();render();
+  if(vault?.stats().enabled){try{await vault.sync({cards,lastCardsUpdated},false,status);await status();}catch(e){console.warn('Offline storage:',e);}}
+  mutationBusy=false;closeCardAction(false);
+  S.toast(action==='pinDelete'?'削除しました':'保存しました');
+ }catch(e){
+  error(String(e.message)==='PIN_REQUIRED'?'PIN認証の有効期限が切れました。再読み込みしてPINを入力してください。':'処理に失敗しました：'+(e.message||'通信エラー'));
+ }finally{
+  mutationBusy=false;
+  for(const control of controls)control.disabled=false;
+  if(submit.isConnected)submit.textContent=label;
+ }
+}
+function siteBInputHistory(kind,extra=[]){
+ const field=kind==='code'?'code':'chara',seen=new Set(),values=[];
+ for(const item of [...extra,...cards]){
+  const value=String(item?.[field]||'').trim();
+  const key=norm(value);
+  if(!value||seen.has(key))continue;
+  seen.add(key);
+  values.push(value);
+ }
+ return values;
+}
+function setupSiteBInputHistory(extra=[]){
+ const host=$('#editor-host');
+ if(!host)return;
+ host._siteBNameSuggestController?.abort();
+ const controller=new AbortController();
+ host._siteBNameSuggestController=controller;
+ let popup=host.querySelector('#site-b-name-popup');
+ if(!popup){
+  popup=document.createElement('div');
+  popup.id='site-b-name-popup';
+  popup.className='site-b-name-popup';
+  popup.setAttribute('role','listbox');
+  host.appendChild(popup);
+ }
+ popup.hidden=true;
+ popup.innerHTML='';
+ let current=null,matched=[],selected=-1,applyingSuggestion=false;
+ const composingInputs=new WeakSet();
+ const hide=()=>{
+  popup.hidden=true;
+  popup.innerHTML='';
+  if(current){
+   current.setAttribute('aria-expanded','false');
+   current.removeAttribute('aria-activedescendant');
+  }
+  matched=[];
+  selected=-1;
+ };
+ const position=()=>{
+  if(popup.hidden||!current?.isConnected)return;
+  const input=current;
+  if(matchMedia('(max-width:699px)').matches&&input.closest('.mobile-upload-page')){
+   const anchor=input.parentElement;
+   if(popup.parentElement!==anchor)anchor.appendChild(popup);
+   const rect=input.getBoundingClientRect(),base=anchor.getBoundingClientRect();
+   popup.style.position='absolute';
+   popup.style.left=(rect.left-base.left)+'px';
+   popup.style.top=(rect.bottom-base.top+4)+'px';
+   popup.style.width=rect.width+'px';
+   popup.style.maxHeight='180px';
+   return;
+  }
+  if(popup.parentElement!==host)host.appendChild(popup);
+  popup.style.position='';
+  const rect=input.getBoundingClientRect();
+  const viewport=window.visualViewport;
+  const bottom=viewport?viewport.offsetTop+viewport.height:innerHeight;
+  popup.style.left=rect.left+'px';
+  popup.style.top=(rect.bottom+4)+'px';
+  popup.style.width=rect.width+'px';
+  popup.style.maxHeight=Math.max(36,Math.min(214,bottom-rect.bottom-8))+'px';
+  const actual=popup.getBoundingClientRect();
+  popup.style.left=(rect.left+(rect.left-actual.left))+'px';
+  popup.style.top=(rect.bottom+4+(rect.bottom+4-actual.top))+'px';
+ };
+ const highlight=()=>{
+  const options=popup.querySelectorAll('[data-site-b-suggest]');
+  options.forEach((button,i)=>{
+   const active=i===selected;
+   button.classList.toggle('is-active',active);
+   button.setAttribute('aria-selected',String(active));
+   if(active){
+    current.setAttribute('aria-activedescendant',button.id);
+    if(button.offsetTop<popup.scrollTop)popup.scrollTop=button.offsetTop;
+    else if(button.offsetTop+button.offsetHeight>popup.scrollTop+popup.clientHeight)popup.scrollTop=button.offsetTop+button.offsetHeight-popup.clientHeight;
+   }
+  });
+  if(selected<0)current?.removeAttribute('aria-activedescendant');
+ };
+ const choose=value=>{
+  const input=current;
+  if(!input?.isConnected)return hide();
+  if(typeof value!=='string')return hide();
+  applyingSuggestion=true;
+  try{
+   // End the old IME composition BEFORE assigning the full candidate.
+   // Never let insertText merge the candidate with the composing prefix.
+   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+   if(composingInputs.has(input)||ios){
+    if(document.activeElement===input)input.blur();
+    composingInputs.delete(input);
+   }
+   input.value=value;
+   if(document.activeElement!==input)input.focus({preventScroll:true});
+   // Focus/IME commit can restore an older prefix, so assign once more.
+   input.value=value;
+   input.setSelectionRange(value.length,value.length);
+   input.dispatchEvent(new Event('input',{bubbles:true}));
+  }finally{applyingSuggestion=false;}
+  hide();
+ };
+ const show=input=>{
+  current=input;
+  const query=norm(input.value.trim());
+  if(!query){hide();return;}
+  const kind=input.matches('input[data-code],input.code')?'code':'chara';
+  const entryKey=input.dataset.code||input.dataset.chara||'';
+  const otherEntries=entryKey?extra.filter(item=>String(item.key)!==entryKey):extra;
+  matched=siteBInputHistory(kind,otherEntries)
+   .filter(v=>norm(v).includes(query))
+   .sort((a,b)=>{
+    const pa=norm(a).startsWith(query)?0:1;
+    const pb=norm(b).startsWith(query)?0:1;
+    return pa-pb;
+   }).slice(0,10);
+  if(!matched.length){hide();return;}
+  selected=-1;
+  popup.innerHTML=matched.map((value,i)=>
+   `<button type="button" role="option" id="site-b-suggest-${i}" aria-selected="false" class="site-b-name-option" data-site-b-suggest="${i}">${esc(value)}</button>`
+  ).join('');
+  popup.hidden=false;
+  input.setAttribute('aria-expanded','true');
+  popup.querySelectorAll('[data-site-b-suggest]').forEach(button=>{
+   button.tabIndex=-1;
+   // Select on a touch tap before Safari transfers focus to the button.
+   let touch=null;
+   button.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1){touch=null;return;}
+    const t=e.touches[0];touch={x:t.clientX,y:t.clientY,id:t.identifier};
+   },{passive:true});
+   button.addEventListener('touchmove',e=>{
+    const t=e.touches[0];
+    if(touch&&(!t||Math.abs(t.clientX-touch.x)>8||Math.abs(t.clientY-touch.y)>8))touch=null;
+   },{passive:true});
+   button.addEventListener('touchcancel',()=>{touch=null;});
+   button.addEventListener('touchend',e=>{
+    if(!touch||!Array.from(e.changedTouches).some(t=>t.identifier===touch.id)){touch=null;return;}
+    touch=null;
+    if(e.cancelable)e.preventDefault();
+    choose(matched[Number(button.dataset.siteBSuggest)]);
+   },{passive:false});
+   button.addEventListener('mousedown',e=>e.preventDefault());
+   button.addEventListener('click',()=>choose(matched[Number(button.dataset.siteBSuggest)]));
+  });
+  position();
+ };
+ const inputs=host.querySelectorAll('input[data-code],input[data-chara],input.chara,input.code');
+ inputs.forEach(input=>{
+  input.removeAttribute('list');
+  input.setAttribute('autocomplete','off');
+  input.setAttribute('role','combobox');
+  input.setAttribute('aria-autocomplete','list');
+  input.setAttribute('aria-controls',popup.id);
+  input.setAttribute('aria-expanded','false');
+  input.addEventListener('compositionstart',()=>composingInputs.add(input));
+  input.addEventListener('compositionend',()=>{composingInputs.delete(input);if(!applyingSuggestion)show(input);});
+  input.addEventListener('input',()=>{if(!applyingSuggestion)show(input);});
+  input.addEventListener('focus',()=>{if(!applyingSuggestion)show(input);});
+  input.addEventListener('keydown',e=>{
+   if(e.isComposing||e.keyCode===229)return;
+   if(popup.hidden||input!==current)return;
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    selected=e.key==='ArrowDown'?(selected+1)%matched.length:(selected-1+matched.length)%matched.length;
+    highlight();
+   }else if(e.key==='Enter'&&matched.length){
+    e.preventDefault();
+    e.stopPropagation();
+    choose(matched[selected>=0?selected:0]);
+   }else if(e.key==='Escape'){
+    e.preventDefault();
+    e.stopPropagation();
+    hide();
+   }else if(e.key==='Tab'){
+    hide();
+   }
+  });
+  input.addEventListener('blur',()=>setTimeout(()=>{
+   if(current===input&&!popup.contains(document.activeElement))hide();
+  },100));
+ });
+ const reposition=()=>{
+  if(!popup.hidden&&current?.isConnected)position();
+  else if(!popup.hidden)hide();
+ };
+ host.addEventListener('scroll',reposition,{capture:true,passive:true,signal:controller.signal});
+ window.addEventListener('scroll',reposition,{passive:true,signal:controller.signal});
+ window.addEventListener('resize',reposition,{passive:true,signal:controller.signal});
+ // Native page scrolling on mobile; viewport changes only reposition suggestions.
+ const vv=window.visualViewport;
+ vv?.addEventListener('resize',reposition,{passive:true,signal:controller.signal});
+ vv?.addEventListener('scroll',reposition,{passive:true,signal:controller.signal});
+}
+
 
 function applyCards(d){
  cards=(Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&x.visible!==false&&typeof x.code==='string').map(publicCard);
@@ -189,14 +465,14 @@ async function loadPublicCards(token='',preloaded=null){
  }catch(e){console.warn('Offline storage:',e);}})();
 }
 async function refreshOnline(){
- if(!authorized||refreshing||!navigator.onLine)return false;
+ if(!authorized||refreshing||mutationBusy||!navigator.onLine)return false;
  refreshing=true;
  try{
   let token=authToken;
   if(!token)try{token=sessionStorage.getItem(pinSessionKey)||'';}catch(_){}
   let preloaded=null;
   if(offlineMode&&reconnectPin){const result=await api('pinLogin',{pin:reconnectPin,includeCards:true});if(!result.token)return false;token=result.token;preloaded=result.publicData;try{sessionStorage.setItem(pinSessionKey,token);}catch(_){};}
-  if(offlineMode&&pinEnabled&&!token&&!sessionStorage.getItem('freca_admin_password'))return false;
+  if(offlineMode&&pinEnabled&&!token)return false;
   await loadPublicCards(token,preloaded);reconnectPin='';return true;
  }catch(e){console.warn(e);return false;}
  finally{refreshing=false;}
@@ -261,6 +537,7 @@ async function startPinScreen(){
   unlocked=true;
   screen.remove();
   document.body.classList.remove('site-b-pin-locked');
+  if(new URL(location.href).searchParams.get('register')==='1'&&onlineManagement())location.replace('edit.html');
  };
  async function submitPin(){
   if(waiting||unlocked||entered.length!==4)return;
@@ -318,7 +595,13 @@ async function startPinScreen(){
 
 }
 if(pinEnabled){
- try{await startPinScreen();}
+ try{
+  let returning=false;
+  try{returning=sessionStorage.getItem('freca_site_b_return_from_register')==='1';sessionStorage.removeItem('freca_site_b_return_from_register');}catch(_){}
+  if(returning&&navigator.onLine){
+   try{const token=sessionStorage.getItem(pinSessionKey)||'';if(token){await loadPublicCards(token);document.body.classList.remove('site-b-pin-locked');const notice=sessionStorage.getItem('freca_site_b_registration_notice');sessionStorage.removeItem('freca_site_b_registration_notice');if(notice)S.toast(notice);}else await startPinScreen();}catch(e){await startPinScreen();}
+  }else await startPinScreen();
+ }
  catch(error){
   console.error(error);
   // Keep the site locked even when initialization fails.

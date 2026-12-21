@@ -58,22 +58,16 @@ async function api(action,payload={},token=''){
   if(result.token&&Array.isArray(result.cards))result.publicData=normalizePublicResult(result);
   return result;
  }
- if(action!=='public')throw Error('サイトBの管理操作は専用APIを利用します');
- // A signed-in administrator may read the public list through the existing
- // password-checked adminList endpoint, without knowing the separate public PIN.
- // Never trust an unsigned URL flag or show data before server verification.
- const adminPassword=pinEnabled&&!token
-  ?sessionStorage.getItem('freca_admin_password')||''
-  :'';
- if(pinEnabled&&!token&&!adminPassword)throw Error('PIN_REQUIRED');
+ if(['pinUpload','pinUpdate','pinDelete'].includes(action)){
+  if(!pinEnabled||!token)throw Error('PIN_REQUIRED');
+  return pinRequest_(action,{...payload,token});
+ }
+ if(action!=='public')throw Error('未対応の操作です');
+ if(pinEnabled&&!token)throw Error('PIN_REQUIRED');
  const url=new URL(window.SITE_D_CONFIG.gasUrl);
  let result;
  if(pinEnabled){
-  // Every route is authenticated on GAS: either pinList with a token or
-  // adminList with the existing administrator password. No public GET fallback.
-  result=token
-   ?await pinRequest_('pinList',{token})
-   :await pinRequest_('adminList',{password:adminPassword});
+  result=await pinRequest_('pinList',{token});
  }else{
   url.searchParams.set('action','list');
   url.searchParams.set('_ts',String(Date.now()));
