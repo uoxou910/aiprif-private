@@ -61,26 +61,30 @@ async function post(action,data={}){
 // The preexisting darkened suffix must remain compatible with older saved cards.
 const DARK_CODE_MARK='\u2063\u2063\u2063';
 const MIKUKO_CODE_MARK='\u2064\u2064\u2064';
+const NO_AUTO_ZOOM_MARK='\u2061\u2061\u2061';
 function siteBCodeMeta(rawCode){
- let code=String(rawCode??''),darkened=false,mikuko=false;
+ let code=String(rawCode??''),darkened=false,mikuko=false,noAutoZoom=false;
  for(;;){
   if(code.endsWith(DARK_CODE_MARK)){
    code=code.slice(0,-DARK_CODE_MARK.length);darkened=true;
   }else if(code.endsWith(MIKUKO_CODE_MARK)){
    code=code.slice(0,-MIKUKO_CODE_MARK.length);mikuko=true;
+  }else if(code.endsWith(NO_AUTO_ZOOM_MARK)){
+   code=code.slice(0,-NO_AUTO_ZOOM_MARK.length);noAutoZoom=true;
   }else break;
  }
- return {code,darkened,mikuko};
+ return {code,darkened,mikuko,noAutoZoom};
 }
 function siteBDecodeCard(card){
  const meta=siteBCodeMeta(card?.code);
  return {...card,code:meta.code,
   darkened:meta.darkened||card?.darkened===true||String(card?.darkened).toLowerCase()==='true',
-  mikuko:meta.mikuko||card?.mikuko===true||String(card?.mikuko).toLowerCase()==='true'};
+  mikuko:meta.mikuko||card?.mikuko===true||String(card?.mikuko).toLowerCase()==='true',
+  noAutoZoom:meta.noAutoZoom||card?.noAutoZoom===true||String(card?.noAutoZoom).toLowerCase()==='true'};
 }
-function siteBEncodeCode(code,darkened,mikuko){
+function siteBEncodeCode(code,darkened,mikuko,noAutoZoom){
  const plain=siteBCodeMeta(code).code;
- return plain+(darkened?DARK_CODE_MARK:'')+(mikuko?MIKUKO_CODE_MARK:'');
+ return plain+(darkened?DARK_CODE_MARK:'')+(mikuko?MIKUKO_CODE_MARK:'')+(noAutoZoom?NO_AUTO_ZOOM_MARK:'');
 }
 function normalizeSearchText(s){
   return String(s??'')
@@ -464,7 +468,7 @@ function openUploader(){
     <input type="text" data-chara="${item.key}" aria-label="${i+1}件目のキャラ名" placeholder="キャラ名" maxlength="120" value="${esc(item.chara)}">
     <input type="text" data-code="${item.key}" aria-label="${i+1}件目のコーデ名" placeholder="コーデ名" maxlength="120" value="${esc(item.code)}">
    </div>
-<div class="site-b-upload-tags"><label class="site-b-dark-check site-b-upload-dark"><input type="checkbox" data-dark="${item.key}" ${item.darkened?'checked':''}>ダーク化</label><label class="site-b-dark-check site-b-upload-dark"><input type="checkbox" data-mikuko="${item.key}" ${item.mikuko?'checked':''}>ミクコ</label><button type="button" class="site-b-duplicate-count" data-duplicate="${item.key}" disabled>同一:0件</button></div>
+<div class="site-b-upload-tags"><label class="site-b-dark-check site-b-upload-dark"><input type="checkbox" data-dark="${item.key}" ${item.darkened?'checked':''}>ダーク化</label><label class="site-b-dark-check site-b-upload-dark"><input type="checkbox" data-mikuko="${item.key}" ${item.mikuko?'checked':''}>ミクコ</label><label class="site-b-dark-check site-b-upload-dark"><input type="checkbox" data-no-auto-zoom="${item.key}" ${item.noAutoZoom?'checked':''}>画像拡大なし</label><button type="button" class="site-b-duplicate-count" data-duplicate="${item.key}" disabled>同一:0件</button></div>
    <button type="button" class="upload-remove" data-remove="${item.key}" aria-label="${i+1}件目を除外">×</button>
   </div>`).join('');
   const bulkRow=$('#site-b-chara-copy-row'),bulkCheck=$('#site-b-chara-copy');
@@ -480,6 +484,7 @@ function openUploader(){
    const item=entries.find(x=>x.key===button.dataset.zoom);
    if(!item)return;
    $('#site-b-upload-zoom-image').src=item.preview;
+   zoom.classList.toggle('freca-fit-image',!!item.noAutoZoom);
    zoom.classList.remove('hidden');
   });
   host.querySelectorAll('[data-duplicate]').forEach(button=>button.onclick=()=>showDuplicates(button.dataset.duplicate));
@@ -503,6 +508,9 @@ function openUploader(){
    const item=entries.find(x=>x.key===input.dataset.mikuko);if(item)item.mikuko=input.checked;
    refreshDuplicates();
   });
+  host.querySelectorAll('[data-no-auto-zoom]').forEach(input=>input.onchange=()=>{
+   const item=entries.find(x=>x.key===input.dataset.noAutoZoom);if(item)item.noAutoZoom=input.checked;
+  });
   host.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>{
    if(preparing||submitting)return;
    const i=entries.findIndex(x=>x.key===button.dataset.remove);
@@ -513,7 +521,7 @@ function openUploader(){
   if(!isImageName(file.name))return false;
   if(!file.size||file.size>MAX_IMAGE)throw Error(`${path}：画像は8MB以下にしてください`);
   entries.push({key:String(++serial),file,path,
-   code:'',chara:'',darkened:false,mikuko:false,preview:URL.createObjectURL(file)});
+   code:'',chara:'',darkened:false,mikuko:false,noAutoZoom:false,preview:URL.createObjectURL(file)});
   return true;
  };
  const addFiles=async fileList=>{
@@ -579,7 +587,7 @@ function openUploader(){
  zone.ondrop=e=>{e.preventDefault();zone.classList.remove('dragging');addFiles(e.dataTransfer.files);};
  submit.onclick=async()=>{
  if(!entries.length||preparing||submitting||siteBUploadInProgress||siteBSaveInProgress)return;
- const work=entries.map(x=>({file:x.file,path:x.path,chara:x.chara.trim(),code:x.code.trim(),darkened:!!x.darkened,mikuko:!!x.mikuko}));
+ const work=entries.map(x=>({file:x.file,path:x.path,chara:x.chara.trim(),code:x.code.trim(),darkened:!!x.darkened,mikuko:!!x.mikuko,noAutoZoom:!!x.noAutoZoom}));
  if(work.some(x=>!x.chara||!x.code)){
   alert('すべての画像にキャラ名とコーデ名を入力してください。');
   return;
@@ -607,14 +615,14 @@ function openUploader(){
     ahead=i+1<work.length?prepareCardFile(readDataURL,work[i+1].file):null;
     const ready=await current;
     if(!ready.ok)throw ready.error;
-    const encodedCode=siteBEncodeCode(item.code,item.darkened,item.mikuko);
+    const encodedCode=siteBEncodeCode(item.code,item.darkened,item.mikuko,item.noAutoZoom);
     const saved=await post('upload',{filename:item.file.name,mimeType:item.file.type||'image/png',data:ready.data,chara:item.chara,code:encodedCode});
     uploadedId=saved.card?.id||'';
     if(!uploadedId)throw Error('アップロードしたカードIDが取得できませんでした');
     // New GAS saves the names with the image. Older deployments still need update.
     if(saved.card.chara!==item.chara||saved.card.code!==encodedCode)
      await post('update',{id:uploadedId,chara:item.chara,code:encodedCode});
-    created.push({...saved.card,id:uploadedId,chara:item.chara,code:item.code,darkened:item.darkened,mikuko:item.mikuko});
+    created.push({...saved.card,id:uploadedId,chara:item.chara,code:item.code,darkened:item.darkened,mikuko:item.mikuko,noAutoZoom:item.noAutoZoom});
     complete++;
    }catch(err){
     if(uploadedId){
