@@ -219,8 +219,9 @@ $('#register-link').onclick=e=>{
    restore();
    if(pinExpired){location.replace('index.html?register=1');return;}
    if(created.length){
-    const newest=created.map(c=>publicCard({...c,visible:true,updated_at:c.updated_at||c.created_at||new Date().toISOString()})),ids=new Set(newest.map(c=>String(c.id)));
-    cards=[...newest,...cards.filter(c=>!ids.has(String(c.id)))];lastCardsUpdated=new Date().toISOString();
+    const stamp=new Date().toISOString();
+    const newest=created.map(c=>publicCard({...c,visible:true,created_at:c.created_at||c.updated_at||stamp,updated_at:c.updated_at||c.created_at||stamp})),ids=new Set(newest.map(c=>String(c.id)));
+    cards=newestRegisteredCards([...newest,...cards.filter(c=>!ids.has(String(c.id)))]);lastCardsUpdated=new Date().toISOString();
     $('#update').textContent=dateUpdate();render();queueOfflineMetadata();
     S.toast(notice||created.length+'件を登録しました');
    }
@@ -540,8 +541,16 @@ function setupSiteBInputHistory(extra=[]){
 }
 
 
+// Sort only the public list by the original registration date. Unknown dates
+// stay at the end in source order; edits never change registration order.
+function newestRegisteredCards(rows){
+ return rows.map((card,index)=>{
+  const time=Date.parse(card.created_at||'');
+  return {card,index,time:Number.isFinite(time)?time:-Infinity};
+ }).sort((a,b)=>a.time===b.time?a.index-b.index:b.time-a.time).map(entry=>entry.card);
+}
 function applyCards(d){
- cards=(Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&x.visible!==false&&typeof x.code==='string').map(publicCard);
+ cards=newestRegisteredCards((Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&x.visible!==false&&typeof x.code==='string').map(publicCard));
  lastCardsUpdated=d.lastCardsUpdated||'';$('#update').textContent=dateUpdate();render();
 }
 async function refreshPictures(){
