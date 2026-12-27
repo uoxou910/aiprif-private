@@ -1630,7 +1630,7 @@ body[data-page="edit"] .card-entry-dialog .site-b-upload-tags > .site-b-duplicat
 
 /* Native mobile upload page: no fixed overlay, transforms, nested scroll or viewport resizing. */
 @media (max-width:699px) {
- body[data-page="edit"]:has(#upload-shade.mobile-upload-page) > :not(#editor-host):not(.toast) {display:none!important;}
+ body[data-page="edit"]:has(#upload-shade.mobile-upload-page) > :not(#editor-host):not(#site-b-inline-registration):not(.toast) {display:none!important;}
  body[data-page="edit"]:has(#upload-shade.mobile-upload-page) {overflow:visible;overscroll-behavior:auto;}
  html:has(#upload-shade.mobile-upload-page) {scroll-behavior:auto;}
  body[data-page="edit"] #upload-shade.mobile-upload-page {
@@ -2100,4 +2100,11 @@ body[data-page="view"] .freca-card.is-bulk-selected .card-picture {outline:2px s
 @media(max-width:699px){
  body[data-page="edit"]:has(#upload-shade.mobile-upload-page) > #site-b-inline-registration {display:contents!important;}
  #site-b-inline-registration:has(#upload-shade.mobile-upload-page) > .site-b-registration-base {display:none!important;}
+}
+
+/* B registration: add a third independent flag without crowding the inputs. */
+body[data-page="edit"] .card-entry-dialog .site-b-upload-tags{grid-template-rows:repeat(4,32px);}
+@media(max-width:699px){
+ body[data-page="edit"] #upload-shade.mobile-upload-page .site-b-upload-tags{flex-wrap:wrap;gap:4px 8px;}
+ body[data-page="edit"] #site-b-upload-zoom.freca-fit-image > img{width:auto;height:auto;max-width:calc(100vw - 24px);max-height:85dvh;object-fit:contain;}
 }
