@@ -83,7 +83,7 @@ function normalizePublicResult(result){
  if(!Array.isArray(rows))throw Error('公開データの形式が正しくありません');
  const cards=rows.filter(x=>x&&x.visible!==false&&typeof x.code==='string')
    .map(x=>({id:String(x.id||uuid()),chara:String(x.chara||''),code:x.code,
-     image_url:String(x.image_url||''),updated_at:String(x.updated_at||x.created_at||'')}));
+     image_url:String(x.image_url||''),updated_at:String(x.updated_at||x.created_at||''),...(x.created_at?{created_at:String(x.created_at)}:{})}));
  const stamps=cards.map(x=>Date.parse(x.updated_at)).filter(Number.isFinite);
  return {cards,colors:{...DEFAULT_COLORS},
    lastCardsUpdated:stamps.length?new Date(Math.max(...stamps)).toISOString():''};

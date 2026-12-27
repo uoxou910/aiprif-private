@@ -314,7 +314,7 @@ $('#register-link').onclick=e=>{
    if(created.length){
     const stamp=new Date().toISOString();
     const newest=created.map(c=>publicCard({...c,visible:true,created_at:c.created_at||c.updated_at||stamp,updated_at:c.updated_at||c.created_at||stamp})),ids=new Set(newest.map(c=>String(c.id)));
-    cards=newestRegisteredCards([...newest,...cards.filter(c=>!ids.has(String(c.id)))]);lastCardsUpdated=new Date().toISOString();
+    cards=newestRegisteredCards([...newest.reverse(),...cards.filter(c=>!ids.has(String(c.id)))],true);lastCardsUpdated=new Date().toISOString();
     $('#update').textContent=dateUpdate();render();queueOfflineMetadata();
     S.toast(notice||created.length+'件を登録しました');
    }
@@ -636,14 +636,16 @@ function setupSiteBInputHistory(extra=[]){
 
 // Sort only the public list by the original registration date. Unknown dates
 // stay at the end in source order; edits never change registration order.
-function newestRegisteredCards(rows){
+function newestRegisteredCards(rows,alreadyNewestFirst=false){
+ // Prefer registration time; legacy GAS rows may only expose an update time.
  return rows.map((card,index)=>{
-  const time=Date.parse(card.created_at||'');
-  return {card,index,time:Number.isFinite(time)?time:-Infinity};
- }).sort((a,b)=>a.time===b.time?a.index-b.index:b.time-a.time).map(entry=>entry.card);
+  const created=Date.parse(card.created_at||'');
+  const updated=Date.parse(card.updated_at||'');
+  return {card,index,time:Number.isFinite(created)?created:Number.isFinite(updated)?updated:-Infinity};
+ }).sort((a,b)=>a.time===b.time?(alreadyNewestFirst?a.index-b.index:b.index-a.index):b.time-a.time).map(entry=>entry.card);
 }
-function applyCards(d){
- cards=newestRegisteredCards((Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&x.visible!==false&&typeof x.code==='string').map(publicCard));
+function applyCards(d,alreadyNewestFirst=false){
+ cards=newestRegisteredCards((Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&x.visible!==false&&typeof x.code==='string').map(publicCard),alreadyNewestFirst);
  lastCardsUpdated=d.lastCardsUpdated||'';$('#update').textContent=dateUpdate();render();
 }
 async function refreshPictures(){
@@ -674,7 +676,7 @@ async function unlockVault(create=false){
 async function openOffline(pin){
  if(!vault||!await vault.exists())throw Error('オフライン保存がありません');
  if(!await vault.verifyPin(pin))throw Error('PINコードが違います');
- try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state);document.getElementById('site-b-pin-screen')?.remove();document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);throw Error('保存データを開けません');}
+ try{await vault.unlock(false);offlineMode=true;authorized=true;document.body.dataset.offlineMode='true';applyCards(vault.state,true);document.getElementById('site-b-pin-screen')?.remove();document.body.classList.remove('site-b-pin-locked');void status();return true;}catch(e){console.warn(e);throw Error('保存データを開けません');}
 }
 // Server-confirmed edits return immediately. Serialize the optional device snapshot
 // in the background and always take the newest card list before writing.
