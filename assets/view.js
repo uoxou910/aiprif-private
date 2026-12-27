@@ -86,7 +86,7 @@ function cardMarkup(x,i,offset){
  const saved=vault?.isSaved(x),src=offlineMode||saved?"":siteBListThumb(x.image_url);
  const id=String(x.id),checked=selectedCards.has(id);
  const action=bulkMode?`<button type="button" class="site-b-card-pencil site-b-card-select${checked?' is-selected':''}" data-card-select="${esc(id)}" role="checkbox" aria-checked="${checked}" aria-label="${esc(x.chara+' '+x.code)}を削除対象として選択"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></button>`:`<button type="button" class="site-b-card-pencil" data-card-actions="${esc(x.id)}" aria-label="${esc(x.chara+' '+x.code)}の編集・削除"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 10.5-.7 3.2 3.2-.7 7.3-7.3-2.5-2.5zM9.6 3.9l2.5 2.5"/></svg></button>`;
- const image=(offset+i)<2&&src?`<img src="${esc(src)}" alt="${esc(x.code)}" loading="eager" fetchpriority="high" decoding="async">`:cardImage(src,x.code);
+ const image=!src?'<div class="empty-image" aria-hidden="true"></div>':(offset+i)<2?`<img src="${esc(src)}" alt="${esc(x.code)}" loading="eager" fetchpriority="high" decoding="async">`:cardImage(src,x.code);
  const badge=`<span class="offline-saved-check"${saved?'':' hidden'} aria-label="オフライン保存済み"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>`;
  const detail=`<div class="card-detail"><div class="card-chara"><span class="site-b-character-name">${esc(x.chara)}</span>${x.darkened===true?'<span class="site-b-dark-label">(ダーク化)</span>':''}</div><div class="card-code">${esc(x.code)}</div></div>`;
  const start=`<article class="freca-card${bulkMode&&checked?' is-bulk-selected':''}" data-id="${esc(x.id)}" style="--stagger:${Math.min(i,9)*32}ms">`;
