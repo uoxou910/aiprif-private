@@ -1,4 +1,4 @@
-<!doctype html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>(function(){if(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches){document.querySelector('meta[name="viewport"]').setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');}})();</script><meta name="theme-color" content="#ffffff"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><title>フレカ置き場 - サブ</title><link rel="stylesheet" href="assets/style.css?v=261221.08"><meta name="freca-release" content="261227.12"><style>
+<!doctype html><html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>(function(){if(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches){document.querySelector('meta[name="viewport"]').setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');}})();</script><meta name="theme-color" content="#ffffff"><link rel="manifest" href="./manifest.webmanifest"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="default"><title>フレカ置き場 - サブ</title><link rel="stylesheet" href="assets/style.css?v=261227.13"><meta name="freca-release" content="261227.13"><style>
 @media (max-width:699px) {
  body[data-page="view"] .card-picture > img {content-visibility:visible!important;}
  html:has(body[data-page="view"].apple-design){overscroll-behavior-y:none;}
@@ -25,7 +25,7 @@ body[data-page="view"].apple-design #grid.site-b-list-mode {
  display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:stretch;
 }
 body[data-page="view"].apple-design .site-b-list-mode .freca-card {
- position:relative;display:grid;grid-template-columns:48px minmax(0,1fr) 44px;gap:14px;
+ position:relative;display:grid;grid-template-columns:48px minmax(0,1fr) 58px;gap:14px;
  align-items:center;min-height:76px;padding:9px 0;animation:none;cursor:zoom-in;
 }
 body[data-page="view"].apple-design .site-b-list-mode .freca-card::after{
@@ -42,15 +42,16 @@ body[data-page="view"].apple-design .site-b-list-mode .card-detail{padding:0;min
 body[data-page="view"].apple-design .site-b-list-mode .card-chara{font-size:15px;font-weight:600;line-height:1.4;}
 body[data-page="view"].apple-design .site-b-list-mode .card-code{font-size:13px;line-height:1.5;margin-top:3px;color:#76717d;overflow-wrap:anywhere;}
 body[data-page="view"].apple-design .site-b-list-mode .site-b-dark-label{font-size:11px;}
-body[data-page="view"].apple-design .site-b-row-actions{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:44px;}
+body[data-page="view"].apple-design .site-b-row-actions{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px;min-width:58px;}
 body[data-page="view"].apple-design .site-b-row-actions .site-b-card-pencil{
- position:relative;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid rgba(87,82,121,.09);
- border-radius:8px;background:#f5f4f7;color:#77717f;cursor:pointer;touch-action:manipulation;
+ position:relative;display:grid;place-items:center;width:23px;height:23px;padding:0;border:1px solid rgba(87,82,121,.09);
+ border-radius:5px;background:#f1f0f3;color:#77717f;cursor:pointer;touch-action:manipulation;
 }
 body[data-page="view"].apple-design .site-b-row-actions .site-b-card-pencil:focus-visible{outline:2px solid #746c83;outline-offset:2px;}
 body[data-page="view"].apple-design .site-b-row-actions .site-b-card-select:not(.is-selected){background:#fff;border-color:#c0bac7;}
 body[data-page="view"].apple-design .site-b-row-actions .site-b-card-select.is-selected{background:#575279;color:#fff;border-color:#575279;}
-body[data-page="view"].apple-design .site-b-row-actions .offline-saved-check{position:static;width:23px;height:21px;border-radius:5px;box-shadow:none;background:#f1f0f3;}
+body[data-page="view"].apple-design .site-b-row-actions .offline-saved-check{position:static;width:23px;height:23px;border-radius:5px;box-shadow:none;background:#f1f0f3;box-sizing:border-box;}
+body[data-page="view"].apple-design .site-b-row-actions .site-b-card-pencil svg{width:14px;height:14px;}
 body[data-page="view"].apple-design .site-b-row-actions .offline-saved-check svg{width:14px;height:14px;}
 body[data-page="view"].apple-design .site-b-list-mode .freca-card.is-bulk-selected{background:rgba(87,82,121,.045);}
 body[data-page="view"].apple-design .site-b-list-mode .placeholder-panel{grid-column:1/-1;}
@@ -69,12 +70,20 @@ body[data-page="view"] .site-b-switch input:checked + .site-b-switch-track{backg
 body[data-page="view"] .site-b-switch input:checked + .site-b-switch-track::after{transform:translateX(14px);}
 body[data-page="view"] .site-b-switch input:focus-visible + .site-b-switch-track{outline:2px solid #746c83;outline-offset:3px;}
 @media(any-pointer:coarse){
- body[data-page="view"] .site-b-row-actions .site-b-card-pencil::after{content:"";position:absolute;inset:-4px;border-radius:10px;}
+ body[data-page="view"] .site-b-row-actions .site-b-card-pencil::after{content:"";position:absolute;inset:-10px;border-radius:10px;}
 }
 @media(prefers-reduced-motion:reduce){
  body[data-page="view"] .site-b-switch-track,body[data-page="view"] .site-b-switch-track::after{transition:none!important;}
 }
-</style></head><body data-page="view"><div id="app"></div><script src="assets/config.js?v=20261204.01"></script><script src="assets/core.js?v=261221.02"></script><script src="assets/offline.js?v=20261212.13"></script><script src="assets/edit.js?v=261221.08" defer></script><script src="assets/view.js?v=261227.12"></script><script>(function(){
+/* Image-only pinch zoom; the fixed close button remains outside the transform. */
+body[data-page="view"] #overlay {touch-action:none;overflow:hidden;}
+body[data-page="view"] #overlay > #full-image {touch-action:none;transform-origin:center center;}
+body[data-page="view"] #overlay:not(.hidden) > #full-image {will-change:transform;}
+body[data-page="view"] #overlay > #close {touch-action:manipulation;z-index:3;}
+@media(max-width:699px) {
+ body[data-page="view"] #overlay.freca-fit-image > #full-image {width:auto;height:auto;max-width:calc(100vw - 24px);max-height:85dvh;object-fit:contain;}
+}
+</style></head><body data-page="view"><div id="app"></div><script src="assets/config.js?v=20261204.01"></script><script src="assets/core.js?v=261221.02"></script><script src="assets/offline.js?v=20261212.13"></script><script src="assets/edit.js?v=261227.13" defer></script><script src="assets/view.js?v=261227.13"></script><script>(function(){
  'use strict';
  const page=new URL('index.html',location.href);
  const installed=()=>navigator.standalone===true||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches;
